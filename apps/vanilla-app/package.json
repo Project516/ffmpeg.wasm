@@ -13,6 +13,6 @@
   "dependencies": {
     "express": "^4.19.2",
     "serve-index": "^1.9.1",
-    "tar": "^7.5.21"
+    "tar": "^8.0.5"
   }
 }
