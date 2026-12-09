@@ -9,9 +9,9 @@
 // value; FFmpeg pins two (the st and mt cores build different FFmpeg
 // releases; see "FFmpeg upgrade plan" in AGENTS.md), so both must be present.
 // Extend this list whenever the Dockerfile adds, removes, or renames a
-// pinned library.
+// pinned library. The website build reads the Emscripten version from the
+// Dockerfile itself, so it has no entry here.
 const DOCKERFILE_TO_ROW = [
-  { row: "Emscripten", patterns: [/FROM emscripten\/emsdk:([^\s@]+)/] },
   {
     row: "FFmpeg",
     patterns: [/ENV FFMPEG_VERSION_MT=(\S+)/, /ENV FFMPEG_VERSION_ST=(\S+)/],

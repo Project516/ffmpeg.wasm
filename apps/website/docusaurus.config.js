@@ -7,6 +7,13 @@ const darkCodeTheme = prismThemes.dracula;
 
 const baseUrl = "/ffmpeg.wasm/";
 
+const dockerfile = require("fs").readFileSync(
+  require("path").join(__dirname, "../../Dockerfile"),
+  "utf8"
+);
+const emscriptenVersion = dockerfile.match(/FROM emscripten\/emsdk:([^\s@]+)/)?.[1];
+if (!emscriptenVersion) throw new Error("Dockerfile has no emscripten/emsdk pin");
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: "ffmpeg.wasm",
@@ -22,6 +29,7 @@ const config = {
     },
   },
   favicon: "img/favicon.ico",
+  customFields: { emscriptenVersion },
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
