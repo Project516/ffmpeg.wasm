@@ -384,7 +384,8 @@ async function main() {
         console.log(`${result.status.padEnd(4)} fate-${test.name}${result.reason ? `: ${result.reason}` : ""}`);
       }
     };
-    const jobs = Number(process.env.FATE_JOBS) || availableParallelism();
+    const envJobs = Number(process.env.FATE_JOBS);
+    const jobs = Number.isInteger(envJobs) && envJobs > 0 ? envJobs : availableParallelism();
     console.log(`running ${manifest.tests.length} tests, ${jobs} at a time`);
     await Promise.all(Array.from({ length: jobs }, worker));
 
