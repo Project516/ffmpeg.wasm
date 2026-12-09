@@ -7,6 +7,7 @@
 // On a release PR (the package version has no tag yet), CHANGELOG.md's
 // section for that version must name the Dockerfile's Emscripten version if
 // it changed since the last release that named one. `--fix` writes the line.
+// It needs network access to origin to look up the tag.
 //
 // Each entry maps one or more Dockerfile pins to the row they must appear in,
 // in apps/website/docs/overview.md's Libraries table. Most rows pin a single
@@ -119,8 +120,7 @@ function isTagged(tag) {
     return true;
   } catch (e) {
     if (e.status === 2) return false;
-    console.warn(`Skipping the CHANGELOG Emscripten check: git ls-remote failed (${e.message})`);
-    return true;
+    throw new Error(`git ls-remote could not check whether ${tag} is tagged: ${e.message}`);
   }
 }
 
@@ -145,9 +145,20 @@ if (!emscripten) {
         if (current !== -1) {
           lines[start + current] = entry;
         } else {
+          const inSection = (i) => i > start && i < end;
           const changed = lines.indexOf("### Changed", start);
-          if (changed !== -1 && changed < end) lines.splice(changed + 2, 0, entry);
-          else lines.splice(start + 2, 0, "### Changed", "", entry, "");
+          if (inSection(changed)) {
+            let item = changed + 1;
+            while (inSection(item) && !lines[item].startsWith("#") && !lines[item].startsWith("- ")) item++;
+            if (inSection(item) && lines[item].startsWith("- ")) lines.splice(item, 0, entry);
+            else lines.splice(changed + 1, 0, "", entry);
+          } else {
+            // Keep a Changelog orders Added before Changed.
+            const next = lines.findIndex(
+              (line, i) => inSection(i) && line.startsWith("### ") && line !== "### Added"
+            );
+            lines.splice(next === -1 ? end : next, 0, "### Changed", "", entry, "");
+          }
         }
         writeFileSync(changelogPath, lines.join("\n"));
         console.log(`CHANGELOG.md: set "${entry}" in ${version}`);
