@@ -21,7 +21,9 @@ All six packages share one version. To release:
    `CORE_VERSION` in `packages/ffmpeg/src/const.ts` to the new version.
    It also sets `CORE_VERSION` in
    `apps/website/src/components/Playground/const.ts` and the version in the
-   CDN URLs under `apps/website/docs`.
+   CDN URLs under `apps/website/docs`. It renames `## Unreleased` in
+   `CHANGELOG.md` to `## <version>`; run `node scripts/check-doc-versions.mjs
+   --fix` to add the Emscripten version line if the emsdk pin changed.
 2. On that PR, dispatch a full-subset CI run with `gh workflow run CI.yml
    --ref <branch> -f subset=full` and wait for it. With that run's id, run
    `node scripts/update-core-sizes.mjs <version> --run <run-id>` and

@@ -8,6 +8,7 @@ on:
       - "apps/website/**"
       - "packages/ffmpeg/**"
       - "packages/util/**"
+      - "Dockerfile"
       - ".github/workflows/website.yml"
   pull_request:
     branches:
@@ -16,6 +17,7 @@ on:
       - "apps/website/**"
       - "packages/ffmpeg/**"
       - "packages/util/**"
+      - "Dockerfile"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 
