@@ -21,13 +21,14 @@
 // FFmpeg's own setup path. FATE_ONLY narrows the run to tests whose name
 // contains one of the comma separated fragments, so iterating on one failure
 // does not pay the per-test watchdog for the ones already known to pass.
+// FATE_JOBS sets how many test processes run at once (default: CPU count).
 //
 // Usage: node scripts/fate/run.mjs --core packages/core --label st --manifest manifest.json --out results.json
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KNOWN_FAILURES, cacheDirForTag } from "./config.mjs";
@@ -371,14 +372,21 @@ async function main() {
   }
 
   try {
-    const results = [];
-    for (let i = 0; i < manifest.tests.length; i++) {
-      const test = manifest.tests[i];
-      const skip = preflight(test, label, refDir, samplesDir, generatedDir);
-      const result = skip ?? (await runIndexWithWatchdog({ corePkg, manifestPath, index: i, generatedDir }));
-      results.push({ name: test.name, mode: test.mode, makFile: test.makFile, ...result });
-      console.log(`${result.status.padEnd(4)} fate-${test.name}${result.reason ? `: ${result.reason}` : ""}`);
-    }
+    const results = new Array(manifest.tests.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < manifest.tests.length) {
+        const i = next++;
+        const test = manifest.tests[i];
+        const skip = preflight(test, label, refDir, samplesDir, generatedDir);
+        const result = skip ?? (await runIndexWithWatchdog({ corePkg, manifestPath, index: i, generatedDir }));
+        results[i] = { name: test.name, mode: test.mode, makFile: test.makFile, ...result };
+        console.log(`${result.status.padEnd(4)} fate-${test.name}${result.reason ? `: ${result.reason}` : ""}`);
+      }
+    };
+    const jobs = Number(process.env.FATE_JOBS) || availableParallelism();
+    console.log(`running ${manifest.tests.length} tests, ${jobs} at a time`);
+    await Promise.all(Array.from({ length: jobs }, worker));
 
     const summary = { pass: 0, fail: 0, skip: 0 };
     for (const r of results) summary[r.status]++;
