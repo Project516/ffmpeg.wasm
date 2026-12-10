@@ -181,8 +181,8 @@ jobs:
 
   # Opt-in single-thread core that switches threads with JSPI instead of
   # Asyncify. Not a required check. Reads the st build cache, which already
-  # holds every library and FFmpeg layer, so only the final link runs when
-  # that cache exists; otherwise this is a full build.
+  # holds every library and FFmpeg layer, plus its own scope for the final
+  # link, so an unchanged core rebuilds nothing.
   build-core-jspi:
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -198,7 +198,7 @@ jobs:
       - name: Expose Actions cache runtime to buildx
         uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
       - name: Build ffmpeg-core-jspi
-        run: make prd-jspi EXTRA_ARGS="--cache-from=type=gha,scope=st"
+        run: make prd-jspi EXTRA_ARGS="--cache-from=type=gha,scope=st --cache-from=type=gha,scope=jspi --cache-to=type=gha,mode=max,scope=jspi"
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
