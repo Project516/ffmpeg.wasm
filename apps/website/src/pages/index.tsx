@@ -5,6 +5,7 @@ import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import HomepageFeatures from "@site/src/components/HomepageFeatures";
 import ExternalLibraries from "@site/src/components/ExternalLibraries";
+import HeroDemo from "@site/src/components/HeroDemo";
 
 import styles from "./index.module.css";
 
@@ -12,24 +13,33 @@ function HomepageHeader() {
   const { siteConfig } = useDocusaurusContext();
   return (
     <header className={clsx("hero hero--primary", styles.heroBanner)}>
-      <div className="container">
-        <h1 className="hero__title">{siteConfig.title}</h1>
-        <p className="hero__subtitle">{siteConfig.tagline}</p>
-        <p className={styles.forkNotice}>
-          This is a maintained fork of{" "}
-          <Link to="https://github.com/ffmpegwasm/ffmpeg.wasm">
-            ffmpegwasm/ffmpeg.wasm
-          </Link>
-          , originally created by Jerome Wu, which is no longer maintained.
-        </p>
-        <div className={styles.buttons}>
-          <Link
-            className="button button--secondary button--lg"
-            to="/playground"
-          >
-            Try it Now!
-          </Link>
+      <div className={clsx("container", styles.heroSplit)}>
+        <div>
+          <h1 className="hero__title">{siteConfig.title}</h1>
+          <p className="hero__subtitle">{siteConfig.tagline}</p>
+          <p className={styles.forkNotice}>
+            This is a maintained fork of{" "}
+            <Link to="https://github.com/ffmpegwasm/ffmpeg.wasm">
+              ffmpegwasm/ffmpeg.wasm
+            </Link>
+            , originally created by Jerome Wu, which is no longer maintained.
+          </p>
+          <div className={styles.buttons}>
+            <Link
+              className="button button--secondary button--lg"
+              to="/playground"
+            >
+              Open the full playground
+            </Link>
+            <Link
+              className={clsx("button button--lg", styles.ghost)}
+              to="/docs/getting-started/installation"
+            >
+              Get started
+            </Link>
+          </div>
         </div>
+        <HeroDemo />
       </div>
     </header>
   );
