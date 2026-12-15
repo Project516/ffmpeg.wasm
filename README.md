@@ -24,8 +24,8 @@ What the fork adds:
   `SharedArrayBuffer`, so the page needs no COOP and COEP headers.
 - A JSPI core, loaded by default where the browser supports JSPI. It is
   faster and smaller than the Asyncify single-thread core.
-- FFmpeg's own FATE test suite runs in CI on the single-thread and
-  multithread cores, and a benchmark runs against all three cores.
+- FFmpeg's own FATE test suite and a benchmark run in CI against all three
+  cores.
 
 ## Migrate from @ffmpeg/ffmpeg
 
@@ -49,15 +49,15 @@ rest.
 
 ## Which core
 
-| core | needs | wasm size | H.264 to VP9, 1 sec clip | peak memory |
+| core | needs | wasm size, uncompressed | H.264 to VP9, 1 sec clip | peak memory |
 | --- | --- | --- | --- | --- |
 | `core-jspi` (default with JSPI) | JSPI: Chrome 137+, Firefox 153+, Safari 27+ | 32.9 MB | 260 ms | 173 MB |
 | `core` (Asyncify fallback) | nothing | 40.4 MB | 320 ms | 215 MB |
 | `core-mt` | `SharedArrayBuffer` (COOP and COEP headers) | 33.3 MB | 770 ms | 644 MB |
 
-Times are medians from one CI benchmark run in Node.js, not a browser. On a long
-re-encode the multithread core wins: 10 seconds of 720p VP8 to MP4 takes
-17.6 sec on `core-mt` and 41.2 sec on `core-jspi`. See
+Times and memory are medians from one CI benchmark run in Node.js, not a
+browser. On a long re-encode the multithread core wins: 10 seconds of 720p VP8
+to MP4 takes 17.6 sec on `core-mt` and 41.2 sec on `core-jspi`. See
 [benchmark results](https://project516.dev/ffmpeg.wasm/docs/results) and
 [performance](https://project516.dev/ffmpeg.wasm/docs/performance).
 
