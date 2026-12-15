@@ -1,5 +1,3 @@
-// TODO: Add lint and test.
-
 export type Pointer = number;
 
 export type DateString = string;
