@@ -14,11 +14,5 @@ export default defineConfig({
   },
   optimizeDeps: {
     exclude: ['@project516/ffmpeg-wasm', '@project516/ffmpeg-wasm-util']
-  },
-  server: {
-    headers: {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp'
-    }
   }
 })

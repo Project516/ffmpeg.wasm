@@ -1,6 +1,6 @@
 # SolidStart example
 
-ffmpeg.wasm in a SolidStart app built with Vite, using the multithread core.
+ffmpeg.wasm in a SolidStart app built with Vite.
 
 ```bash
 $ pnpm install
