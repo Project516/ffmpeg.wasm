@@ -1,8 +1,7 @@
 #!/usr/bin/env node
-// Writes a minimal package.json into a dist subdirectory so Node picks the
-// right module system for that subtree regardless of the package's own
-// top-level "type". Needed because a package can ship both a CommonJS and
-// an ES module build side by side (see packages/util and packages/ffmpeg).
+// Writes a minimal package.json into a dist subdirectory so Node picks that
+// subtree's module system, since packages/util and packages/ffmpeg ship
+// CommonJS and ES module builds side by side.
 // Usage: node scripts/emit-dist-package-json.mjs <dir> <commonjs|module>
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

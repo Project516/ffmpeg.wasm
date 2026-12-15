@@ -1,122 +1,120 @@
 # ffmpeg.wasm
 
 FFmpeg compiled to WebAssembly, plus a small TypeScript wrapper
-(`@project516/ffmpeg-wasm`, `@project516/ffmpeg-wasm-util`) for running FFmpeg in browsers. A
-maintained fork of the abandoned `ffmpegwasm/ffmpeg.wasm`.
+(`@project516/ffmpeg-wasm`, `@project516/ffmpeg-wasm-util`) that runs it in
+browsers and Node.js. A maintained fork of the abandoned
+`ffmpegwasm/ffmpeg.wasm`.
 
-## Direction
+## What we keep
 
-- Stay close to upstream FFmpeg releases; do not fork behavior unnecessarily.
-- Small bundle size and low memory use over feature breadth.
-- The single-thread core must keep working without `SharedArrayBuffer`.
+- Stay close to upstream FFmpeg releases. Do not fork behavior unless a wasm
+  runtime forces it.
+- Small downloads and low memory use over feature breadth.
+- The single-thread cores must keep working without `SharedArrayBuffer`.
 - No breaking API changes without a major version bump.
 - Simple code over clever code.
 
-## FFmpeg upgrade plan
+## Terminology
 
-Both cores build FFmpeg n9.1. The ffmpeg CLI in fftools has needed a
-threaded scheduler since 6.0; the mt core has real pthreads, the st core has
-none (no `SharedArrayBuffer`), so it runs the scheduler on a cooperative
-pthread shim instead.
-
-1. Move the build toolchain (emsdk and libraries) to current releases. Done.
-2. Port the fftools patches to the current FFmpeg release for the mt core.
-   Done: `build/patches/n9` patches FFmpeg's own fftools sources at build
-   time.
-3. Give the st core a cooperative pthread shim on Emscripten fibers so the
-   same fftools run without `SharedArrayBuffer`. Done: `src/pthread-fiber`
-   implements the pthread subset fftools/libavutil use on top of
-   Emscripten fibers, linked in via `-Wl,--wrap`.
-
-Lessons from the shim, so they are not rediscovered:
-
-- Every fiber C stack must be 16-byte aligned. `malloc` only guarantees 8,
-  and the compiler relies on the wasm ABI's 16. musl's `__stdio_write` forms
-  `iov + 1` as `iov | 8`, which is a no-op on a stack that is 8 mod 16, so it
-  passed a zero-length iovec to `fd_write` and looped forever. That was the
-  long-standing "st core hangs on video transcodes" bug. It looked like a
-  heap-layout Heisenbug because the stack's alignment depends on what the
-  heap did before the fiber was created.
-- A hang inside native code never returns to JS, so JS cannot sample it from
-  the same thread. A worker can attach to the main thread's inspector
-  (`inspector.Session.connectToMainThread`), run the CPU profiler, then pause
-  and read the paused frame's arguments. Link with `--profiling-funcs` so the
-  wasm functions have names. Reading the paused call's arguments found the
-  bug above in one CI run after weeks of marker-based guessing.
-- `emscripten_sleep()` cannot be used from inside a fiber:
-  `emscripten_fiber_swap` leaves Asyncify's state at Rewinding while a fiber
-  runs, so the shim's idle wait spins on a clock until a deadline instead.
-
-## Layout
-
-- `packages/core`, `packages/core-mt`, `packages/core-jspi`: built wasm
-  artifacts (single-thread, multi-thread, experimental single-thread with JSPI). Not source, produced by the Docker build.
-- `packages/ffmpeg`: the worker-based API that loads a core and runs it, and
-  the helpers in `src/helpers.ts` (`probe`, `transcode`, `extractFrames`) built
-  on its exec and file system calls. Their option and result types live in
-  `packages/types`.
-- `packages/util`: browser helper functions (fetchFile, etc).
-- `packages/types`: shared TypeScript types.
-- `src/pthread-fiber`: cooperative pthread shim (Emscripten fibers) the st
-  core links so fftools' scheduler runs without `SharedArrayBuffer`.
-  With `PFIBER_JSPI` (`make prd-jspi`, the opt-in `packages/core-jspi`) a switch
-  suspends the wasm stack with JSPI instead; see `build/ffmpeg-wasm.sh`.
-- `build/patches/n9`: patches applied to FFmpeg n9.1's own fftools sources
-  for both cores; see the comment in the Dockerfile's `ffmpeg-base` stage.
-- `src/bind`: JS glue passed to emcc when building the core.
-- `build/`: per-library build scripts used by the Dockerfile.
-- `build/presets`: codec presets (`full`, `web`, `decode`) that set the FFmpeg
-  configure flags and linked libraries; `make prd PRESET=<name>`. The
-  published packages always use `full`. See `apps/website/docs/presets.md`.
-- `apps/`: standalone examples, not part of the pnpm workspace.
-- `tests/`: browser and Node tests run against built cores. Browser pages run
-  in Playwright with `pnpm run test:browser:playwright <chromium|firefox|webkit>
-  <isolated|plain|jspi>`. The helper tests
-  that need no core (`ffmpeg-helpers-args.test.mjs`) run anywhere with `pnpm
-  run test:node:helpers:args`.
-- `scripts/fate`, `scripts/bench`: run FFmpeg's FATE tests and benchmarks against
-  the cores in CI. `baseline/` holds the committed results that
-  `scripts/baseline/check.mjs` compares each run with, and
-  `apps/website/docs/results.md` is generated from it. Refresh both with
-  `node scripts/baseline/update.mjs <run-id>...` (see
-  `apps/website/docs/fate-and-benchmarks.md`).
-
-## Commands
-
-- `pnpm install`
-- `pnpm build`
-- `pnpm lint`
-- Core builds need Docker and are CI-only on low-memory dev machines: `make
-  prd` (single-thread), `make prd-mt` (multi-thread), each with `PRESET=<name>`.
-
-## Glossary
-
-- **core**: the emscripten-built `ffmpeg-core.js` / `ffmpeg-core.wasm`.
-- **st / mt**: single-thread vs multithread core.
-- **fftools**: FFmpeg's own CLI sources, patched at build time by
-  `build/patches/n9` (see "FFmpeg upgrade plan").
+- **core**: the Emscripten build of FFmpeg, `ffmpeg-core.js` and
+  `ffmpeg-core.wasm`, published as `packages/core*`.
+- **st, mt, jspi**: the single-thread core (threads on Asyncify fibers), the
+  multithread core (real pthreads, needs `SharedArrayBuffer`), and the
+  single-thread core that switches threads with JSPI.
+- **fftools**: FFmpeg's own CLI sources, patched at build time.
 - **preset**: a file in `build/presets` that picks which FFmpeg components and
-  libraries a core build includes.
-- **bind**: the pre-js glue in `src/bind` linked into the core build.
+  libraries a core includes.
+- **bind**: the JS glue in `src/bind` linked into the core.
 
-## Review
+## Ways to hurt yourself
 
-PRs target `master` and squash merge. The CI jobs `js`, `build-core`,
-`build-core-mt`, and `tests` are required checks. CI's `changes` job skips
-jobs a change cannot affect; a skipped required check counts as passing. Add
-a new top-level path to its path lists, or it counts as core and runs
-everything.
+1. **Building a core on a small machine.** A first core build compiles FFmpeg
+   and every library in Docker and takes about an hour. Let CI build it: push
+   the branch.
+2. **Breaking a fiber's stack.** The st and jspi cores run FFmpeg's threads on
+   hand-made stacks. Read [cores.md](docs/internals/cores.md) and the comments
+   in `src/pthread-fiber/pthread_fiber.c` before you change the shim.
+3. **Adding a top-level path without telling CI.** The `changes` job in
+   `.github/workflows/CI.yml` skips jobs a change cannot affect. A path its
+   lists do not match counts as core and runs every job. Add new paths to
+   `JS_PATHS`, `FATE_PATHS` or `DOCS_PATHS`.
 
-Review happens before merge, on the head commit:
+## Verifying
 
-- project516-review-bot reviews every push. Reply on its inline threads with
-  evidence; it concedes or pushes back in the thread, and it lifts its own
-  CHANGES_REQUESTED once every thread is settled. Its CHANGES_REQUESTED blocks
-  merging.
-- If review-bot fails to review a head (its free models time out or return
-  nothing) or keeps making claims that are verifiably false, a Sonnet subagent
-  reviews the PR instead, and its findings are fixed or answered on the PR.
-- CodeRabbit is on the free tier and is usually rate limited. When it does
-  request changes, that also blocks: resolve its threads once fixed and ask it
-  to approve.
-- Do not arm auto-merge; merge once CI is green and the review is settled.
+- `pnpm install`, `pnpm build`, `pnpm lint`. `pnpm lint` runs ESLint and
+  `scripts/lint.mjs`.
+- Tests that need no core: `pnpm run test:node:helpers:args` and
+  `node --test scripts/baseline/compare.test.mjs`.
+- Everything else needs built cores, so CI runs it. Browser pages run in
+  Playwright with `pnpm run test:browser:playwright <chromium|firefox|webkit>
+  <isolated|plain|jspi>`.
+- CI's `fate` and `benchmark` jobs compare each run with `baseline/`. See
+  [fate-baseline.md](docs/operations/fate-baseline.md).
+- A core that hangs in native code never returns to JS. See
+  [debugging-hangs.md](docs/operations/debugging-hangs.md).
+
+## Pull requests
+
+- PRs target `master` and squash merge. Conventional commit titles.
+- The body follows
+  [.github/pull_request_template.md](.github/pull_request_template.md).
+- Required checks: `js`, `build-core`, `build-core-mt` and `tests`. A skipped
+  required check counts as passing.
+- project516-review-bot reviews every push, and its CHANGES_REQUESTED blocks
+  merging. Reply on its threads with evidence. It concedes or pushes back, and
+  lifts its own CHANGES_REQUESTED once every thread is settled.
+- If review-bot fails to review a head, or keeps making claims that are
+  verifiably false, a Sonnet subagent reviews the PR, and its findings are
+  fixed or answered on the PR.
+- CodeRabbit is usually rate limited. When it does request changes, that also
+  blocks: resolve its threads once fixed and ask it to approve.
+- Do not arm auto-merge. Merge once CI is green and the review is settled.
+- Releases: [releasing.md](docs/operations/releasing.md).
+
+## Documentation
+
+Most code changes need no doc change. Agents can read the code.
+
+- `docs/internals/` holds decisions and their reasons, constraints that span
+  components, and traps that are hard to find in the source. If reading the
+  code answers the question, leave it out.
+- `docs/operations/` holds maintainer runbooks: releasing, the FATE baseline,
+  debugging.
+- `apps/website/docs/` is the user documentation site. Write for someone
+  using the packages: what a feature does, how to start, and what is
+  surprising. Name source paths only on the pages about building a core
+  and how the results are produced.
+- Do not copy version numbers or limits that change with releases. Write "a
+  current Chrome or Node.js" in user docs, and name the file that sets the
+  value (`engines` in `package.json`, a pin in the `Dockerfile`) in developer
+  docs.
+- Do not enumerate fields, flags or files, narrate control flow, or append
+  change summaries. When a decision changes, rewrite or remove the text.
+- A local reason goes in a short comment next to the code.
+
+## Plans and work artifacts
+
+- Do not commit plans, research notes or agent scratch files.
+- Track pending work in a GitHub issue. A merged PR is the implementation
+  record.
+
+## Where code lives
+
+- `packages/ffmpeg`: the `FFmpeg` class, its worker, and the helpers in
+  `src/helpers.ts` (`probe`, `transcode`, `extractFrames`).
+- `packages/util`: helpers such as `fetchFile` and `toBlobURL`.
+- `packages/types`: shared TypeScript types, including the helpers' options.
+- `packages/core`, `packages/core-mt`, `packages/core-jspi`: package shells
+  for the built cores. The Docker build fills `dist/`.
+- `Dockerfile`, `Makefile`, `build/`: the core build. `build/*.sh` builds one
+  library each, `build/patches/n9` patches fftools, `build/presets` holds the
+  presets. `make prd`, `make prd-mt`, `make prd-jspi`, each with
+  `PRESET=<name>`.
+- `src/pthread-fiber`: the cooperative pthread shim the st and jspi cores
+  link. `src/bind`: JS glue passed to emcc.
+- `tests/`: browser and Node tests against built cores.
+- `scripts/fate`, `scripts/bench`, `scripts/baseline`: FATE tests and
+  benchmarks against the cores, and the comparison with `baseline/`.
+  `apps/website/docs/results.md` is generated from `baseline/`.
+- `apps/website`: the documentation site and Playground. The other `apps/`
+  are standalone examples, outside the pnpm workspace.

@@ -11,8 +11,8 @@
 //
 // Each entry maps one or more Dockerfile pins to the row they must appear in,
 // in apps/website/docs/overview.md's Libraries table. Most rows pin a single
-// value; FFmpeg pins two (the st and mt cores build different FFmpeg
-// releases; see "FFmpeg upgrade plan" in AGENTS.md), so both must be present.
+// value; FFmpeg pins two (FFMPEG_VERSION_ST and FFMPEG_VERSION_MT, one per
+// core, set to the same release), so both must be present.
 // Extend this list whenever the Dockerfile adds, removes, or renames a
 // pinned library. The website build reads the Emscripten version from the
 // Dockerfile itself, so it has no entry here.

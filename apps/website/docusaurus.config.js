@@ -1,5 +1,4 @@
 // @ts-check
-// Note: type annotations allow type checking and IDEs autocompletion
 
 const { themes: prismThemes } = require("prism-react-renderer");
 const lightCodeTheme = prismThemes.github;
@@ -31,14 +30,9 @@ const config = {
   favicon: "img/favicon.ico",
   customFields: { emscriptenVersion },
 
-  // GitHub pages deployment config.
-  // If you aren't using GitHub pages, you don't need these.
-  organizationName: "Project516", // Usually your GitHub org/user name.
-  projectName: "ffmpeg.wasm", // Usually your repo name.
+  organizationName: "Project516",
+  projectName: "ffmpeg.wasm",
 
-  // Even if you don't use internalization, you can use this field to set useful
-  // metadata like html lang. For example, if your site is Chinese, you may want
-  // to replace "en" with "zh-Hans".
   i18n: {
     defaultLocale: "en",
     locales: ["en"],
@@ -51,15 +45,11 @@ const config = {
       ({
         docs: {
           sidebarPath: require.resolve("./sidebars.js"),
-          // Please change this to your repo.
-          // Remove this to remove the "edit this page" links.
           editUrl:
             "https://github.com/Project516/ffmpeg.wasm/tree/master/apps/website",
         },
         blog: {
           showReadingTime: true,
-          // Please change this to your repo.
-          // Remove this to remove the "edit this page" links.
           editUrl:
             "https://github.com/Project516/ffmpeg.wasm/tree/master/apps/website",
         },
@@ -178,15 +168,11 @@ const config = {
     ],
   ],
   themes: ["@docusaurus/theme-live-codeblock"],
-  // coi-serviceworker (vendored in static/, MIT licensed) adds the
-  // COOP/COEP response headers GitHub Pages cannot send itself, so
-  // SharedArrayBuffer (and the multithreaded core) works cross-origin
-  // isolated. `coepCredentialless`/`coepDegrade` are forced off because
-  // Safari (including iPadOS) does not support COEP `credentialless`;
-  // require-corp is the only mode that works everywhere the mt core needs
-  // to run. Registering it via headTags, rather than a body script, gets
-  // it in front of the browser as early as possible so the reload it
-  // triggers on first visit also protects the very first page load.
+  // coi-serviceworker (vendored in static/, MIT) adds the COOP/COEP headers
+  // GitHub Pages cannot send, so the mt core gets SharedArrayBuffer.
+  // `coepCredentialless`/`coepDegrade` are off because Safari does not
+  // support COEP `credentialless`; require-corp works everywhere. headTags
+  // registers it early so the first-visit reload covers the first page load.
   headTags: [
     {
       tagName: "script",

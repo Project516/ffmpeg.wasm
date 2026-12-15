@@ -95,12 +95,11 @@ the published packages use, includes it.
 
 ### How can I build my own ffmpeg.wasm?
 
-In fact, it is `@project516/ffmpeg-wasm-core` most people would like to build.
+Most people want to build `@project516/ffmpeg-wasm-core`.
 
-To build on your own, you can check [Contribution Guide](/docs/contribution/core)
+To build your own, see [Build your own core](/docs/contribution/core).
 
-Also you can check this series of posts to learn more fundamental concepts
-(OUTDATED, but still good to learn foundations):
+This series of posts covers the fundamentals. It is outdated but still useful:
 
 - https://jeromewu.github.io/build-ffmpeg-webassembly-version-part-1-preparation/
 - https://jeromewu.github.io/build-ffmpeg-webassembly-version-part-2-compile-with-emscripten/

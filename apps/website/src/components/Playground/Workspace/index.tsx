@@ -138,9 +138,8 @@ export default function Workspace({ ffmpeg: _ffmpeg }: WorkspaceProps) {
   const onExec = async () => {
     setProgress(0);
     setTime(0);
-    // The current core reports its exit by calling emscripten's abort(),
-    // which logs a bare "Aborted()" line even on success. Drop that line
-    // and report the resolved exit code ourselves instead.
+    // The core exits through emscripten's abort(), which logs a bare
+    // "Aborted()" even on success. Drop it and report the exit code instead.
     let aborted = false;
     const logListener = ({ message }) => {
       if (message.trim() === "Aborted()") {
@@ -169,10 +168,8 @@ export default function Workspace({ ffmpeg: _ffmpeg }: WorkspaceProps) {
   };
 
   useEffect(() => {
-    // Load the sample files as soon as the workspace mounts, the same way
-    // the "Load Sample Files" button does, so the default command works on
-    // first Run. This is not awaited so it does not block the UI; the
-    // samplesLoading state below covers the download instead.
+    // Loaded on mount so the default command works on the first Run. Not
+    // awaited, so the UI stays responsive; samplesLoading covers the download.
     onLoadSamples();
   }, []);
 

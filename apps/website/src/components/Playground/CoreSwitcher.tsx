@@ -12,11 +12,8 @@ interface CoreSwitcherProps {
   onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
-// The mt core needs SharedArrayBuffer, which browsers only expose on a
-// cross-origin isolated page (COOP same-origin + COEP require-corp/
-// credentialless). `window.crossOriginIsolated` reflects whether that is
-// actually true for this page, rather than just whether the browser could
-// support it in principle.
+// The mt core needs SharedArrayBuffer, which browsers expose only on a
+// cross-origin isolated page. crossOriginIsolated says whether this page is.
 const isolationAvailable =
   typeof window !== "undefined" &&
   window.crossOriginIsolated === true &&

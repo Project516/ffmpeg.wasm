@@ -51,7 +51,7 @@ function main() {
     const base = fateBaseline?.cores?.[report.core]?.[report.subset];
     const title = `FATE ${report.core}, ${report.subset} subset`;
     if (!base) {
-      out.push(`### ${title}`, "", "No baseline for this core and subset. See \"Updating the baseline\" in the FATE and benchmarks docs.", "");
+      out.push(`### ${title}`, "", "No baseline for this core and subset. See docs/operations/fate-baseline.md.", "");
       continue;
     }
     const { regressions, warnings, fixed, added } = compareFate(base, report);

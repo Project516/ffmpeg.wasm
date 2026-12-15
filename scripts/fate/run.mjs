@@ -9,18 +9,16 @@
 // core's virtual filesystem, and diffs it against tests/ref/fate/<name>. See
 // scripts/fate/config.mjs for the wasmpeg credit and background.
 //
-// core.exec() is synchronous on the st and mt cores, and the wasm side's own timeout check
-// (core.setTimeout(), fftools/ffmpeg.c's is_timeout()) is only polled
-// inside transcode()'s main loop. A hang before that loop, or stuck inside
-// one decode/filter call, never reaches that check, so it alone cannot stop
-// a hung test. Each test therefore runs in its own child process (`--index`,
-// below), which the parent kills, process group included, if it outlives
-// CHILD_TIMEOUT_MS; see scripts/bench/run.mjs for the same pattern.
+// core.exec() is synchronous on the st and mt cores, and the wasm side's timeout check
+// (core.setTimeout(), fftools/ffmpeg.c's is_timeout()) is polled only inside
+// transcode()'s main loop. A hang before that loop or inside one decode or
+// filter call never reaches it. Each test therefore runs in its own child
+// process (`--index`, below), which the parent kills, process group included,
+// if it outlives CHILD_TIMEOUT_MS; scripts/bench/run.mjs does the same.
 //
-// FATE_LOGLEVEL appends -loglevel to each test, for localising a hang inside
-// FFmpeg's own setup path. FATE_ONLY narrows the run to tests whose name
-// contains one of the comma separated fragments, so iterating on one failure
-// does not pay the per-test watchdog for the ones already known to pass.
+// FATE_LOGLEVEL appends -loglevel to each test, to localise a hang in
+// FFmpeg's setup path. FATE_ONLY narrows the run to tests whose name
+// contains one of the comma separated fragments.
 // FATE_JOBS sets how many test processes run at once (default: CPU count).
 //
 // Usage: node scripts/fate/run.mjs --core packages/core --label st --manifest manifest.json --out results.json
@@ -124,22 +122,12 @@ function preflight(test, label, refDir, samplesDir, generatedDir) {
 async function runExec(createFFmpegCore, test, refDir, samplesDir, generatedDir) {
   const core = await createFFmpegCore();
   const logLines = [];
-  // Collect and print. A test that hangs never returns, so the collected lines
-  // would die with the child and the collected log would say nothing about how
-  // far it got. Writing each line out as it arrives is what makes a hang
-  // readable: ffmpeg's own progress lines show whether the run was still
-  // advancing, and the fiber shim's reports show where it was parked.
-  // The fiber shim's stall reports (src/pthread-fiber/pthread_fiber.c) go to
-  // console.error and to this logger, and they are the only thing that says
-  // where a hanging run is parked. Two things lose them: the tail below
-  // evicts them along with a trace-level run's millions of lines, and
-  // console.error to a pipe is written asynchronously, so a report written
-  // while the watchdog is SIGKILLing the child can go out unflushed.
-  //
-  // A hang never returns from exec(), so these cannot be attached to a result:
-  // the child is killed and the parent writes the failure, not the child.
-  // Append each one to a sidecar file as it arrives, and have the parent read
-  // that back for any failure, which is where the evidence has to survive.
+  // Each line is written out as it arrives: a hung test never returns, so
+  // collected lines would die with the child. The fiber shim's stall reports
+  // (src/pthread-fiber/pthread_fiber.c) are the only record of where a hang
+  // is parked. The tail below evicts them in a trace-level run, and stderr to
+  // a pipe can lose them when the watchdog SIGKILLs the child, so each also
+  // goes to a sidecar file the parent reads back on failure.
   const stallFile = process.env.FATE_STALL_FILE;
   core.setLogger((event) => {
     const { message } = event ?? {};

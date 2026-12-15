@@ -30,7 +30,6 @@
   },
   "files": [
     "dist",
-    "types/ffmpeg.d.ts",
     "LICENSE",
     "NOTICE"
   ],

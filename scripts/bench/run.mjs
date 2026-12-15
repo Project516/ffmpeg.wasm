@@ -3,18 +3,14 @@
 // on the same machine, and reports the median wall time and peak RSS of
 // several runs as JSON.
 //
-// Uses the same 1-second H.264 sample the browser/Node tests already embed
-// (tests/test-helper-browser.js) so no extra sample download is needed. That
-// sample is video-only, so the fixed set covers a codec transcode (H.264 to
-// VP9), an x264 encode, a re-encode to MPEG-4 in AVI, a scale filter and a
-// remux, rather than the audio example from the issue.
+// Uses the 1-second H.264 sample the browser and Node tests embed
+// (tests/test-helper-browser.js). It is video-only, so the cases are a
+// codec transcode (H.264 to VP9), an x264 encode, an MPEG-4 in AVI
+// re-encode, a scale filter and a remux.
 //
-// Each sample (one case, one run) is a fresh `node` child process, spawned
-// under `/usr/bin/time -v -o <file>`, whether it runs native ffmpeg or a
-// core: that is the only way to get a peak (not current) RSS for the wasm
-// side, and it puts native and wasm on the same wall-clock and memory
-// measurement, taken by the same external tool instead of two different
-// ones (process.hrtime/memoryUsage for the core, /usr/bin/time for native).
+// Each sample (one case, one run) is a fresh `node` child under
+// `/usr/bin/time -v -o <file>`, for native and core alike. That gives peak
+// RSS for the wasm side and measures both with the same tool.
 //
 // Usage: node scripts/bench/run.mjs --core packages/core --label st --out bench-st.json
 //        node scripts/bench/run.mjs --native --out bench-native.json
@@ -29,8 +25,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const scriptPath = fileURLToPath(import.meta.url);
 const repoRoot = join(scriptPath, "..", "..", "..");
-// Generous relative to the 1-second sample: a stuck core or ffmpeg should
-// never be able to stall the whole benchmark job.
+// Generous for the 1-second sample; stops a stuck run from stalling the job.
 const RUN_TIMEOUT_MS = 60_000;
 
 // 10 s of 720p VP8 from test-videos.co.uk, pinned by hash.
@@ -86,9 +81,7 @@ function parseArgs(argv) {
   return args;
 }
 
-// tests/test-helper-browser.js exports VIDEO_1S_MP4 for the browser/Node
-// test suite; requiring it directly means one less place assuming its
-// base64 payload is the only long quoted string in the file.
+// Reuses the base64 sample the browser and Node tests embed.
 function sampleMp4Path(tmpDir) {
   const { VIDEO_1S_MP4 } = require(join(repoRoot, "tests", "test-helper-browser.js"));
   const path = join(tmpDir, "sample.mp4");
@@ -150,15 +143,12 @@ function parseTimeStats(text) {
   };
 }
 
-// Spawns `node scriptPath ...childArgs` under `/usr/bin/time -v`, writing
-// its stats to a file with `-o` rather than parsing stdout/stderr (`-v`'s
-// report goes to stderr, which execFileSync's return value does not carry).
+// Spawns `node scriptPath ...childArgs` under `/usr/bin/time -v`, which
+// writes its stats to a file with `-o`.
 //
-// Runs detached, in its own process group, so a RUN_TIMEOUT_MS timer can
-// kill the whole group (`kill(-pid)`) rather than just the immediate
-// `/usr/bin/time` process: `time` forks the timed `node` process, which for
-// the native case execs `ffmpeg` in turn, and a plain SIGTERM to `time`
-// alone would leave that descendant running.
+// Runs detached in its own process group so the RUN_TIMEOUT_MS timer can kill
+// the whole group. `time` forks node, which execs ffmpeg for the native case,
+// and a SIGTERM to `time` alone would leave those running.
 function runUnderTime(childArgs, timeoutMs = RUN_TIMEOUT_MS) {
   return new Promise((resolvePromise) => {
     const statsPath = join(tmpdir(), `bench-time-${process.pid}-${Math.random().toString(36).slice(2)}.txt`);

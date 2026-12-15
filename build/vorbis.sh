@@ -16,9 +16,8 @@ CONF_FLAGS=(
   --disable-dependency-tracking                       # speed up one-time build
 )
 
-# Current upstream autogen.sh is a thin `autoreconf -if` wrapper and no
-# longer runs configure itself (older autogen.sh used to), so configure has
-# to be invoked as a separate step.
+# autogen.sh is a thin `autoreconf -if` wrapper that does not run configure,
+# so configure is a separate step.
 emconfigure ./autogen.sh
 emconfigure ./configure "${CONF_FLAGS[@]}"
 emmake make install -j

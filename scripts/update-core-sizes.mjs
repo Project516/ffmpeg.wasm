@@ -5,8 +5,7 @@
 // Usage: node scripts/update-core-sizes.mjs <version> [--run <run-id>]
 // Default reads the published packages from the jsDelivr data API. --run
 // reads the ffmpeg-core, -core-mt and -core-jspi artifacts of a CI run with gh
-// instead, for a release PR whose version is not published yet. The cores
-// are built from the same inputs, so the sizes hold for the tag.
+// instead, for a release PR whose version is not published yet.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

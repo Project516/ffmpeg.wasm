@@ -2,7 +2,7 @@ import adapter from '@sveltejs/adapter-auto';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vitest/config';
+import { defineConfig } from 'vite';
 
 /** @type {import('vite').Plugin} */
 const viteServerConfig = {
@@ -21,9 +21,6 @@ const viteServerConfig = {
 
 export default defineConfig({
 	plugins: [sveltekit({ adapter: adapter(), preprocess: vitePreprocess() }), viteServerConfig],
-	test: {
-		include: ['src/**/*.{test,spec}.{js,ts}']
-	},
 	resolve: {
 		alias: {
 		  '@': fileURLToPath(new URL('./src', import.meta.url))

@@ -1,13 +1,8 @@
 // Compares a core's framecrc/framemd5 output against a FATE reference file.
 //
-// framecrc/framemd5 headers (#tb, #media_type, #codec_id, #dimensions/
-// #sample_rate, #channel_layout_name/#sar, and framemd5's #format/#version/
-// #hash) describe the actual stream and are stable across builds, so they
-// are compared like any other line: a wasm build reporting the wrong sample
-// rate or dimensions should fail the test. Only a "#software:" line, which
-// would carry a libavutil/libavcodec build stamp, is dropped; the muxers
-// this runner uses do not currently emit one, but nothing here should start
-// failing on it if a future FFmpeg release adds it.
+// Header lines (#tb, #codec_id, #dimensions, ...) describe the stream and are
+// compared like any other line, so a wrong sample rate or size fails. Only a
+// "#software:" line, which carries a build stamp, is dropped.
 
 function normalize(text) {
   return text

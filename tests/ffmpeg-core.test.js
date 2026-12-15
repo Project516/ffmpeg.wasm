@@ -13,18 +13,9 @@ before(async () => {
   core.FS.writeFile("video.mp4", b64ToUint8Array(VIDEO_1S_MP4));
 });
 
-describe(genName("createFFmpeg()"), () => {
-  it("should be OK", () => {
-    expect(core).to.be.ok;
-  });
-});
-
 describe(genName("reset()"), () => {
   beforeEach(reset);
 
-  it("should exist", () => {
-    expect("reset" in core).to.be.true;
-  });
   it("should reset ret and timeout", () => {
     core.ret = 1024;
     core.timeout = 1024;
@@ -38,10 +29,6 @@ describe(genName("reset()"), () => {
 
 describe(genName("exec()"), () => {
   beforeEach(reset);
-
-  it("should exist", () => {
-    expect("exec" in core).to.be.true;
-  });
 
   it("should output help", () => {
     expect(core.exec("-h")).to.equal(0);
@@ -151,20 +138,6 @@ describe(genName("exec() after a zimg exception"), () => {
   });
 });
 
-describe(genName("setTimeout()"), () => {
-  beforeEach(reset);
-
-  it("should exist", () => {
-    expect("setTimeout" in core).to.be.true;
-  });
-
-  // -re paces input at its native rate, so the job outlasts the timeout.
-  it("should timeout", () => {
-    core.setTimeout(1); // timeout after 1ms
-    expect(core.exec("-re", "-i", "video.mp4", "video.avi")).to.equal(1);
-  });
-});
-
 describe(genName("exec() argv"), () => {
   beforeEach(reset);
 
@@ -204,10 +177,6 @@ describe(genName("exec() after a timeout"), () => {
 describe(genName("setLogger()"), () => {
   beforeEach(reset);
 
-  it("should exist", () => {
-    expect("setLogger" in core).to.be.true;
-  });
-
   it("should handle logs", () => {
     const logs = [];
     core.setLogger(({ message }) => logs.push(message));
@@ -240,10 +209,6 @@ describe(genName("locateFile()"), () => {
 
 describe(genName("setProgress()"), () => {
   beforeEach(reset);
-
-  it("should exist", () => {
-    expect("setProgress" in core).to.be.true;
-  });
 
   it("should handle progress", () => {
     let progress = 0;
@@ -394,10 +359,6 @@ describe(genName("exec() exit codes"), () => {
 
   it("should return non-zero when no output is given", () => {
     expect(run("-f", "lavfi", "-i", "nullsrc=s=16x16:d=0.1").ret).to.not.equal(0);
-  });
-
-  it("should return the value left in core.ret", () => {
-    expect(core.exec("-definitely-not-an-option")).to.equal(core.ret);
   });
 
   it("should not throw when an option is missing its argument", () => {

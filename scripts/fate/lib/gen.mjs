@@ -3,8 +3,7 @@
 // filter-video.mak tests expect at tests/data/asynth-*.wav and friends (see
 // mak.mjs's generatorFor for the paths this runner recognizes).
 //
-// This mirrors tests/Makefile's own build-and-run rules for those tools
-// (e.g. `tests/data/asynth-%.wav: tests/audiogen | tests/data`), since this
+// Mirrors tests/Makefile's build-and-run rules for those tools, since the
 // runner drives FATE without `make`.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -17,15 +16,13 @@ const TOOL_SOURCE = {
 };
 
 /**
- * Compiles and runs the audiogen/videogen tools the given specs need, and
- * returns their output bytes keyed by build-relative path.
+ * Compiles and runs the audiogen/videogen tools the specs need and returns
+ * their output keyed by build-relative path.
  *
- * @param {string} srcDir a tag's checked-out tests/ directory (holds
- *   audiogen.c/videogen.c)
+ * @param {string} srcDir a tag's checked-out tests/ directory
  * @param {{tool: "audiogen"|"videogen", path: string, args: string[]}[]} specs
  * @returns {Map<string, Buffer>}
- * @throws if the host `cc` toolchain or a generator invocation fails; the
- *   caller decides whether that means skipping the tests that needed it.
+ * @throws if the host `cc` toolchain or a generator fails.
  */
 export function generateInputs(srcDir, specs) {
   const tools = [...new Set(specs.map((s) => s.tool))];

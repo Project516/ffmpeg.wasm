@@ -17,53 +17,50 @@ and [0.11.x](https://github.com/ffmpegwasm/ffmpeg.wasm/tree/0.11.x) branch.
 
 ## Introduction
 
-ffmpeg.wasm is a pure WebAssembly / JavaScript port of [FFmpeg](https://www.ffmpeg.org/)
-enabling video & audio record, convert and stream right inside browsers.
+ffmpeg.wasm is a WebAssembly and JavaScript port of [FFmpeg](https://www.ffmpeg.org/).
+It records, converts and streams video and audio inside the browser.
 
-We leverage
-[Emscripten](https://emscripten.org/) to transpile FFmpeg source code and many
-libraries to WebAssembly and develop a minimal but essential library to free
-developers from common requirements like running ffmpeg inside web worker and
-more.
+[Emscripten](https://emscripten.org/) compiles the FFmpeg source and many
+libraries to WebAssembly. A small JavaScript library handles common needs, such
+as running ffmpeg inside a web worker.
 
 ## Advantages
 
-- **Security**: your users' data only lives inside their browser, no need to
-    worry about any data leakage or network latency.
-- **Client-side computing**: instead of hosting a cluster of server-end servers,
-    you can now offload multimedia processing to client-side.
-- **Flexible**: ffmpeg.wasm comes with single-thread and multi-thread cores, you
-    can use whichever fits your use case.
+- **Security**: your users' data stays in their browser. Nothing is sent to a
+    server, so there is no data leak risk and no network latency.
+- **Client-side computing**: you can process media on the client instead of
+    hosting servers for it.
+- **Flexible**: ffmpeg.wasm has single-thread, multi-thread and JSPI cores. Use
+    whichever fits your use case.
 
 ## Architecture
 
 ![architecture](/img/ffmpegwasm-arch.png)
 
-Multimedia transcoding is a resource-intensive task that you don't want to
-execute in main thread, thus in ffmpeg.wasm we offload those task to web worker
-(`ffmpeg.worker`) by default. This makes almost all function calls in ffmpeg.wasm
-are asynchronous and it is recommended to use **async** / **await** syntax.
+Transcoding is resource-intensive, so ffmpeg.wasm runs it in a web worker
+(`ffmpeg.worker`) by default and not in the main thread. Almost all function
+calls are therefore asynchronous. Use **async** / **await** syntax.
 
-`ffmpeg.worker` downloads WebAssembly code (`ffmpeg-core`) from CDN
-and initialized it in WorkerGlobalScope. For any input video file you would like
-to process, you need to first populated them inside ffmpeg-core File System and
-also read result from `ffmpeg-core` File System once it is done.
+`ffmpeg.worker` downloads the WebAssembly code (`ffmpeg-core`) from a CDN and
+initializes it in WorkerGlobalScope. Write each input file into the
+`ffmpeg-core` File System before processing, and read the result from it when
+processing is done.
 
-If you are using a multi-thread version of `ffmpeg-core`, more web workers will
-be spawned by `ffmpeg-core` inside `ffmpeg.worker`
+The multi-thread `ffmpeg-core` spawns more web workers inside `ffmpeg.worker`.
 
 :::info
-The concept of `core` in ffmpeg.wasm is like the engine of a car, it is not only
-the most important part of ffmpeg.wasm but also a swappable component. Currently
-we maintain single-thread (`@project516/ffmpeg-wasm-core`) and multi-thread version
-(`@project516/ffmpeg-wasm-core-mt`) cores, you can build your own core (ex. a core with x264
- lib only to minimize ffmpeg-core.wasm file size) using build scripts in the repository.
+The core is the compiled FFmpeg and its libraries (`ffmpeg-core.js` and
+`ffmpeg-core.wasm`). You can swap it for another core. This repository
+maintains single-thread (`@project516/ffmpeg-wasm-core`), multi-thread
+(`@project516/ffmpeg-wasm-core-mt`) and JSPI (`@project516/ffmpeg-wasm-core-jspi`)
+cores. You can build your own core, for example one with only the x264 library
+to reduce the size of `ffmpeg-core.wasm`, using the build scripts in the repository.
 :::
 
 ## Packages
 
 All ffmpeg.wasm packages are under [@project516](https://www.npmjs.com/search?q=%40project516)
-name space:
+namespace:
 
 | Name | Usage |
 | ---- | ----- |
@@ -76,7 +73,7 @@ name space:
 
 ## Libraries
 
-ffmpeg.wasm is built with toolchains / libraries:
+ffmpeg.wasm is built with these toolchains and libraries:
 
 <MuiThemeProvider>
     <TableContainer>
@@ -90,8 +87,8 @@ ffmpeg.wasm is built with toolchains / libraries:
         </TableHead>
         <TableBody>
           {[
-            {name: "Emscripten", version: <EmscriptenVersion />, note: "Emscripten is a toolchain for compiling C and C++ code into WebAssembly and JavaScript, making it possible to run applications written in these languages in web browsers. Version is the emsdk Docker image tag."},
-            {name: "FFmpeg", version: "n9.1 (multithread core), n9.1 (single-thread core)", note: "FFmpeg is a powerful multimedia framework that can decode, encode, transcode, and stream audio and video files. Both cores now build the same FFmpeg release; the single-thread core runs fftools' scheduler on a cooperative pthread shim (src/pthread-fiber) since it has no SharedArrayBuffer for real threads. See \"FFmpeg upgrade plan\" in AGENTS.md."},
+            {name: "Emscripten", version: <EmscriptenVersion />, note: "Emscripten is a toolchain for compiling C and C++ code into WebAssembly and JavaScript. Version is the emsdk Docker image tag."},
+            {name: "FFmpeg", version: "n9.1 (multithread core), n9.1 (single-thread core)", note: "FFmpeg is a powerful multimedia framework that can decode, encode, transcode, and stream audio and video files. Both cores build the same FFmpeg release. The single-thread core has no SharedArrayBuffer, so it runs FFmpeg's threads cooperatively on one thread."},
             {name: "x264", version: "4-cores (branch)", note: "x264 is a popular video encoding library that provides high-quality H.264 video compression. Built from the ffmpegwasm mirror's 4-cores branch; upstream x264 has no stable release tags to move to."},
             {name: "x265", version: "4.2", note: "x265 is a video encoding library that specializes in encoding videos using the H.265/HEVC codec, offering high compression efficiency for video content. Built from canonical upstream (multicoreware/x265_git)."},
             {name: "libvpx", version: "v1.17.0", note: "libvpx is an open-source video codec library used for encoding and decoding VP8 and VP9 video formats, commonly used for web-based video streaming. Built from canonical upstream (webmproject/libvpx)."},
@@ -101,7 +98,7 @@ ffmpeg.wasm is built with toolchains / libraries:
             {name: "opus", version: "v1.6.1", note: "Opus is a versatile audio codec capable of handling both voice and music with low latency and high-quality compression. Built from canonical upstream (xiph/opus)."},
             {name: "vorbis", version: "v1.3.7", note: "Vorbis is an open-source audio codec known for its high audio quality and efficient compression. Built from canonical upstream (xiph/vorbis)."},
             {name: "zlib", version: "v1.3.2", note: "zlib is a compression library that provides data compression and decompression functionality, commonly used in file compression formats like gzip. Built from canonical upstream (madler/zlib)."},
-            {name: "libwebp", version: "v1.6.0", note: "libwebp is a library for working with the WebP image format, offering efficient image compression for web use. Built from canonical upstream (webmproject/libwebp)."},
+            {name: "libwebp", version: "v1.6.0", note: "libwebp is a library for working with the WebP image format, with efficient image compression. Built from canonical upstream (webmproject/libwebp)."},
             {name: "freetype2", version: "VER-2-14-3 (2.14.3)", note: "FreeType 2 is a library for rendering fonts. Built from canonical upstream, which moved to gitlab.freedesktop.org."},
             {name: "fribidi", version: "v1.0.17", note: "FriBidi is a library for handling bidirectional text (text containing both left-to-right and right-to-left scripts) and is often used in text layout and rendering."},
             {name: "harfbuzz", version: "8.5.0", note: "HarfBuzz is a text shaping engine that allows complex script text to be rendered correctly. Pinned to the last release before harfbuzz dropped its autotools build for meson-only."},

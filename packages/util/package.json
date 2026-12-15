@@ -13,7 +13,6 @@
     }
   },
   "scripts": {
-    "dev": "tsc -p tsconfig-esm.json --watch",
     "lint": "eslint src",
     "clean": "rimraf dist",
     "build:esm": "tsc -p tsconfig.esm.json",
