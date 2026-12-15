@@ -5,6 +5,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Breaking changes
+
+- Unused exports are removed:
+  - `FFFSType.NODEFS`, `NODERAWFS`, `IDBFS` and `PROXYFS`. `mount()` never supported them and resolved to `false`. Use `MEMFS` or `WORKERFS`.
+  - `FFMessageType.DOWNLOAD`, which no worker handled.
+  - `MIME_TYPE_JAVASCRIPT` and `MIME_TYPE_WASM`.
+  - `StringPointer`, `StringArrayPointer` and `ReadFileOptions` in `@project516/ffmpeg-wasm-types`. Use `OptionReadFile`.
+  - `NULL` and `SIZE_I32` on the core module.
+
 ### Changed
 
 - The single-thread (Asyncify) core is smaller, from leaving more codec libraries out of Asyncify instrumentation.

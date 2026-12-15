@@ -120,11 +120,7 @@ export interface FFMessageDeleteDirData {
 
 export enum FFFSType {
   MEMFS = "MEMFS",
-  NODEFS = "NODEFS",
-  NODERAWFS = "NODERAWFS",
-  IDBFS  = "IDBFS",
   WORKERFS = "WORKERFS",
-  PROXYFS = "PROXYFS",
 }
 
 export type WorkerFSFileEntry =
