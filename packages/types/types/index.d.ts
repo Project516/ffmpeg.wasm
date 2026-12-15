@@ -2,20 +2,7 @@
 
 export type Pointer = number;
 
-export type StringPointer = Pointer;
-export type StringArrayPointer = Pointer;
 export type DateString = string;
-
-/**
- * Options for readFile.
- *
- * @see [Emscripten File System API](https://emscripten.org/docs/api_reference/Filesystem-API.html#FS.readFile)
- * @category File System
- */
-export interface ReadFileOptions {
-  /** encoding of the file, must be `binary` or `utf8` */
-  encoding: string;
-}
 
 /**
  * Describes attributes of a node. (a.k.a file, directory)
@@ -143,8 +130,6 @@ export interface FFmpegCoreModule extends Partial<FSFilesystems> {
   /** default arguments prepend when running exec() */
   DEFAULT_ARGS: string[];
   FS: FS;
-  NULL: Pointer;
-  SIZE_I32: number;
 
   /** return code of the ffmpeg exec, error when ret != 0 */
   ret: number;
