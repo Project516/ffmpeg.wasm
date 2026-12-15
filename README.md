@@ -6,9 +6,9 @@
 
 # ffmpeg.wasm
 
-FFmpeg 9.1 compiled to WebAssembly, for browsers and Node.js. This is a
+FFmpeg compiled to WebAssembly, for browsers and Node.js. This is a
 maintained fork of [ffmpegwasm/ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm),
-whose last release ships FFmpeg 5.1.
+which is no longer maintained.
 
 [![CI](https://github.com/Project516/ffmpeg.wasm/actions/workflows/CI.yml/badge.svg)](https://github.com/Project516/ffmpeg.wasm/actions/workflows/CI.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
@@ -19,14 +19,13 @@ Files stay in your browser. Nothing is uploaded.
 
 What the fork adds:
 
-- FFmpeg n9.1, up from n5.1.
+- Current FFmpeg releases. Upstream stopped at FFmpeg 5.1.
 - A single-thread core that runs the current FFmpeg CLI without
   `SharedArrayBuffer`, so the page needs no COOP and COEP headers.
 - A JSPI core, loaded by default where the browser supports JSPI. It is
   faster and smaller than the Asyncify single-thread core.
-- FFmpeg's own FATE test suite runs in CI: 1,164 of 1,171 tests pass on the
-  single-thread and multithread cores. A benchmark runs against all three
-  cores.
+- FFmpeg's own FATE test suite runs in CI on the single-thread and
+  multithread cores, and a benchmark runs against all three cores.
 
 ## Migrate from @ffmpeg/ffmpeg
 
@@ -52,7 +51,7 @@ rest.
 | `core` (Asyncify fallback) | nothing | 40.4 MB | 320 ms | 215 MB |
 | `core-mt` | `SharedArrayBuffer` (COOP and COEP headers) | 33.3 MB | 770 ms | 644 MB |
 
-Times are medians from the CI benchmark in Node.js, not a browser. On a long
+Times are medians from one CI benchmark run in Node.js, not a browser. On a long
 re-encode the multithread core wins: 10 seconds of 720p VP8 to MP4 takes
 17.6 sec on `core-mt` and 41.2 sec on `core-jspi`. See
 [benchmark results](https://project516.dev/ffmpeg.wasm/docs/results) and
