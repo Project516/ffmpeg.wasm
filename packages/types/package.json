@@ -4,7 +4,8 @@
   "description": "ffmpeg.wasm types",
   "types": "types",
   "scripts": {
-    "prepack": "node ../../scripts/copy-license.mjs"
+    "prepack": "node ../../scripts/copy-license.mjs",
+    "lint": "tsc -p tsconfig.json"
   },
   "files": [
     "types",
@@ -33,5 +34,8 @@
   "homepage": "https://github.com/Project516/ffmpeg.wasm#readme",
   "publishConfig": {
     "access": "public"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3"
   }
 }

@@ -234,7 +234,11 @@ importers:
         specifier: ^7.3.3
         version: 7.3.3(js-yaml@4.3.2)(webpack@5.113.0)
 
-  packages/types: {}
+  packages/types:
+    devDependencies:
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
 
   packages/util:
     devDependencies:
