@@ -57,16 +57,22 @@ export default function Playground() {
         throw e;
       }
     };
-    if (mt) {
-      await loadCore(CORE_MT_URL);
-    } else if (supportsJSPI()) {
-      // Same fallback as the library's default load().
-      await loadCore(CORE_JSPI_URL).catch((e) => {
-        if (!current()) throw e;
-        return loadCore(CORE_URL);
-      });
-    } else {
-      await loadCore(CORE_URL);
+    try {
+      if (mt) {
+        await loadCore(CORE_MT_URL);
+      } else if (supportsJSPI()) {
+        // Same fallback as the library's default load().
+        await loadCore(CORE_JSPI_URL).catch((e) => {
+          if (!current()) throw e;
+          return loadCore(CORE_URL);
+        });
+      } else {
+        await loadCore(CORE_URL);
+      }
+    } catch (e) {
+      // The newer load reports its own outcome.
+      if (!current()) return;
+      throw e;
     }
     if (current()) setState(State.LOADED);
   };
