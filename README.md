@@ -39,7 +39,11 @@ The API is the same. Swap the packages and the imports:
 ```
 
 If you self-host the core, change `@ffmpeg/core` to
-`@project516/ffmpeg-wasm-core` too. See the
+`@project516/ffmpeg-wasm-core` too. In the browser, `load()` fetches the core
+from a CDN. In Node.js, install a core package yourself, for example
+`@project516/ffmpeg-wasm-core-jspi` and `@project516/ffmpeg-wasm-core`, or
+pass `coreURL`. `load()` uses the JSPI core when it is installed and the
+runtime has JSPI, and the Asyncify core otherwise. See the
 [migration guide](https://project516.dev/ffmpeg.wasm/docs/migration) for the
 rest.
 
