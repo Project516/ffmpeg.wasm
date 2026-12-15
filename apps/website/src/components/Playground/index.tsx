@@ -25,8 +25,11 @@ export default function Playground() {
 
   const load = async (mt: boolean = false) => {
     const id = ++loadID.current;
+    // A newer load() call supersedes this one.
+    const current = () => id === loadID.current;
     setState(State.LOADING);
     const setProgress = ({ url: _url, received: _received, total: _total }) => {
+      if (!current()) return;
       setURL(_url as string);
       setReceived(_received);
       setTotal(_total);
@@ -41,6 +44,7 @@ export default function Playground() {
           true,
           setProgress
         );
+        if (!current()) throw new Error("superseded by a newer load");
         ffmpeg.current.terminate();
         await ffmpeg.current.load({ coreURL, wasmURL });
       } catch (e) {
@@ -52,16 +56,15 @@ export default function Playground() {
     if (mt) {
       await loadCore(CORE_MT_URL);
     } else if (supportsJSPI()) {
-      // Same fallback as the library's default load(), unless a newer load
-      // terminated this one.
+      // Same fallback as the library's default load().
       await loadCore(CORE_JSPI_URL).catch((e) => {
-        if (id !== loadID.current) throw e;
+        if (!current()) throw e;
         return loadCore(CORE_URL);
       });
     } else {
       await loadCore(CORE_URL);
     }
-    setState(State.LOADED);
+    if (current()) setState(State.LOADED);
   };
 
   useEffect(() => {
