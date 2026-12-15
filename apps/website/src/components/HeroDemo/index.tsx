@@ -120,14 +120,29 @@ export default function HeroDemo(): React.JSX.Element {
     }
     setStatus("converting");
     setPercent(0);
+    let data: Uint8Array;
+    try {
+      if (file) {
+        data = new Uint8Array(await file.arrayBuffer());
+      } else {
+        const response = await fetch(SAMPLE_URL);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        data = new Uint8Array(await response.arrayBuffer());
+      }
+    } catch {
+      setStatus("error");
+      setError(
+        file
+          ? "Could not read this file. Try another video."
+          : "Could not download the sample video. Check your connection and try again."
+      );
+      return;
+    }
     const input = `input${file ? extension(file.name) : ".webm"}`;
     const onProgress = ({ progress }: { progress: number }) =>
       setPercent(Math.min(1, Math.max(0, progress)));
     instance.on("progress", onProgress);
     try {
-      const data = file
-        ? new Uint8Array(await file.arrayBuffer())
-        : new Uint8Array(await (await fetch(SAMPLE_URL)).arrayBuffer());
       // writeFile() transfers the buffer to the worker, which empties it.
       const inBytes = data.byteLength;
       await instance.writeFile(input, data);
@@ -135,6 +150,9 @@ export default function HeroDemo(): React.JSX.Element {
       const code = await instance.exec([
         "-i", input,
         "-c:v", "libx264", "-preset", "veryfast",
+        // Browsers play 4:2:0 H.264, and 4:2:0 needs even dimensions.
+        "-pix_fmt", "yuv420p",
+        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
         "-c:a", "aac",
         "-movflags", "+faststart",
         "output.mp4",
