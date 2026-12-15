@@ -21,8 +21,10 @@ export default function Playground() {
   const [received, setReceived] = useState(0);
   const [total, setTotal] = useState(-1);
   const ffmpeg = useRef(new FFmpeg());
+  const loadID = useRef(0);
 
   const load = async (mt: boolean = false) => {
+    const id = ++loadID.current;
     setState(State.LOADING);
     const setProgress = ({ url: _url, received: _received, total: _total }) => {
       setURL(_url as string);
@@ -31,20 +33,31 @@ export default function Playground() {
     };
     const loadCore = async (url: string) => {
       const coreURL = await toBlobURL(url, "text/javascript", true, setProgress);
-      const wasmURL = await toBlobURL(
-        url.replace(/.js$/g, ".wasm"),
-        "application/wasm",
-        true,
-        setProgress
-      );
-      ffmpeg.current.terminate();
-      await ffmpeg.current.load({ coreURL, wasmURL });
+      let wasmURL = "";
+      try {
+        wasmURL = await toBlobURL(
+          url.replace(/.js$/g, ".wasm"),
+          "application/wasm",
+          true,
+          setProgress
+        );
+        ffmpeg.current.terminate();
+        await ffmpeg.current.load({ coreURL, wasmURL });
+      } catch (e) {
+        URL.revokeObjectURL(coreURL);
+        if (wasmURL) URL.revokeObjectURL(wasmURL);
+        throw e;
+      }
     };
     if (mt) {
       await loadCore(CORE_MT_URL);
     } else if (supportsJSPI()) {
-      // Same fallback as the library's default load().
-      await loadCore(CORE_JSPI_URL).catch(() => loadCore(CORE_URL));
+      // Same fallback as the library's default load(), unless a newer load
+      // terminated this one.
+      await loadCore(CORE_JSPI_URL).catch((e) => {
+        if (id !== loadID.current) throw e;
+        return loadCore(CORE_URL);
+      });
     } else {
       await loadCore(CORE_URL);
     }
