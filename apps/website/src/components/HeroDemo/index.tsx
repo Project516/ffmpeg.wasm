@@ -36,7 +36,8 @@ export default function HeroDemo(): React.JSX.Element {
   const [dragging, setDragging] = useState(false);
   const poster = useBaseUrl("/img/demo-poster.jpg");
   const busy = status === "loading" || status === "converting";
-  const coreMB = Math.round(coreSizes["core-jspi"]["ffmpeg-core.wasm"] / 1e6);
+  const jspiMB = Math.round(coreSizes["core-jspi"]["ffmpeg-core.wasm"] / 1e6);
+  const asyncifyMB = Math.round(coreSizes.core["ffmpeg-core.wasm"] / 1e6);
 
   useEffect(() => () => ffmpeg.current?.terminate(), []);
   useEffect(() => () => result && URL.revokeObjectURL(result.url), [result]);
@@ -144,7 +145,7 @@ export default function HeroDemo(): React.JSX.Element {
     : status === "converting" ? `Converting ${Math.round(percent * 100)}%`
     : status === "error" ? error
     : status === "done" ? "Done. Nothing was uploaded."
-    : `Runs in this tab. The first run downloads the ${coreMB} MB core.`;
+    : `Runs in this tab. The first run downloads a ${jspiMB} MB core, or ${asyncifyMB} MB without JSPI.`;
 
   return (
     <div className={styles.card}>
