@@ -6,7 +6,8 @@ All six packages share one version.
    - `version` in every `packages/*/package.json`;
    - `CORE_VERSION` in `packages/ffmpeg/src/const.ts` and in
      `apps/website/src/components/Playground/const.ts`;
-   - the CDN URLs under `apps/website/docs`.
+   - the CDN URLs under `apps/website/docs`;
+   - the asset versions in `apps/vanilla-app/download-assets.js`.
 
    In `CHANGELOG.md`, rename `## Unreleased` to `## <version>`. If the emsdk
    pin in the `Dockerfile` changed, run
