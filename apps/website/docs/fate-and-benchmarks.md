@@ -1,7 +1,7 @@
 # FATE and benchmarks
 
 The `fate` and `benchmark` jobs in the CI workflow
-(`.github/workflows/CI.yml`) measure the st and mt cores against FFmpeg's
+(`.github/workflows/CI.yml`) measure the st, mt and jspi cores against FFmpeg's
 own test suite (FATE) and against native FFmpeg, so compatibility and
 performance are tracked over time instead of assumed. The idea and the
 pass/fail/skip and wasm/native ratio framing come from
