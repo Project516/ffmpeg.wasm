@@ -51,8 +51,7 @@ let ffmpeg: FFmpegCoreModule | FFmpegCoreJspiModule;
 // Set while a load() is in flight or done; see load().
 let loading: Promise<void> | null = null;
 
-// Loads the core script at url into self.createFFmpegCore and returns the URL
-// it came from.
+// Loads the core script into self.createFFmpegCore and returns its final URL.
 const importCore = async (url: string): Promise<string> => {
   try {
     // when web worker type is `classic`.
@@ -88,9 +87,9 @@ const importCore = async (url: string): Promise<string> => {
   }
 };
 
-// The JSPI core runs the same FFmpeg faster than the Asyncify core, so it is
-// the default wherever the runtime can load it. If it does not load, for
-// example because its release is not on the CDN yet, the Asyncify core does.
+// The JSPI core is faster than the Asyncify core, so it is the default where
+// the runtime supports it. If it fails to load (for example its release is not
+// on the CDN yet), the Asyncify core loads instead.
 const importDefaultCore = (): Promise<string> =>
   supportsJSPI()
     ? importCore(CORE_JSPI_URL).catch(() => importCore(CORE_URL))
@@ -224,7 +223,6 @@ const close = ({ fd }: FFMessageCloseData): OK => {
 const readFile = ({ path, encoding }: FFMessageReadFileData): FileData =>
   ffmpeg.FS.readFile(path, { encoding });
 
-// TODO: check if deletion works.
 const deleteFile = ({ path }: FFMessageDeleteFileData): OK => {
   ffmpeg.FS.unlink(path);
   return true;
@@ -235,7 +233,6 @@ const rename = ({ oldPath, newPath }: FFMessageRenameData): OK => {
   return true;
 };
 
-// TODO: check if creation works.
 const createDir = ({ path }: FFMessageCreateDirData): OK => {
   ffmpeg.FS.mkdir(path);
   return true;
@@ -252,7 +249,6 @@ const listDir = ({ path }: FFMessageListDirData): FSNode[] => {
   return nodes;
 };
 
-// TODO: check if deletion works.
 const deleteDir = ({ path }: FFMessageDeleteDirData): OK => {
   ffmpeg.FS.rmdir(path);
   return true;

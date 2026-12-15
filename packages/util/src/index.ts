@@ -8,12 +8,9 @@ import { ProgressCallback } from "./types.js";
 const isNode = (): boolean =>
   typeof process !== "undefined" && process.versions?.node != null;
 
-// The webpackIgnore/@vite-ignore comments (not the variable specifier
-// alone) are what keep bundlers from resolving node:fs/promises for the
-// browser build; it is only ever reached when `isNode()` is true. A
-// variable specifier by itself does not stop webpack, which still warns
-// ("Critical dependency: the request of a dependency is an expression")
-// and builds a require context for it.
+// The webpackIgnore and @vite-ignore comments keep bundlers from resolving
+// node:fs/promises in the browser build. A variable specifier alone does not:
+// webpack still warns and builds a require context.
 const NODE_FS_SPECIFIER = "node:fs/promises";
 
 const importNodeFS = (): Promise<typeof import("node:fs/promises")> =>
@@ -28,10 +25,8 @@ const readLocalFile = async (path: string | URL): Promise<Uint8Array> => {
   try {
     fs = await importNodeFS();
   } catch (e) {
-    // isNode() is true (process.versions.node is set) in some restricted
-    // environments that still can't load node:fs/promises, notably an
-    // Electron renderer without nodeIntegration. Fail with something more
-    // useful than the raw import error.
+    // isNode() is true in some environments that cannot load
+    // node:fs/promises, such as an Electron renderer without nodeIntegration.
     const reason = e instanceof Error ? e.message : String(e);
     const error = new Error(
       "fetchFile() detected Node.js but could not load node:fs/promises " +
@@ -39,11 +34,8 @@ const readLocalFile = async (path: string | URL): Promise<Uint8Array> => {
         `nodeIntegration or fetch the file yourself and pass the bytes ` +
         `directly. (${reason})`
     );
-    // Set as a plain property, rather than the ES2022 Error(message, {
-    // cause }) constructor form, so this doesn't need a newer `lib` than
-    // the rest of this package's type checking uses (the cjs build
-    // targets es2015, and typedoc reads this package's base tsconfig
-    // directly).
+    // Plain property, not the ES2022 constructor option: the cjs build
+    // targets es2015 and typedoc reads the base tsconfig.
     (error as Error & { cause?: unknown }).cause = e;
     throw error;
   }
@@ -88,8 +80,7 @@ export const fetchFile = async (
     if (isNode() && file.startsWith("file://")) {
       data = await readLocalFile(new URL(file));
     } else if (isNode() && !isRemoteURL(file)) {
-      // In Node.js, a bare path is read from disk; fetch() does not
-      // support the file: scheme there.
+      // fetch() does not support the file: scheme in Node.js.
       data = await readLocalFile(file);
     } else {
       /* From base64 data URL or remote server/URL, fetch() handles both */
@@ -135,7 +126,6 @@ export const importScript = async (url: string): Promise<void> =>
  * Download content of a URL with progress.
  *
  * Progress only works when Content-Length is provided by the server.
- *
  */
 export const downloadWithProgress = async (
   url: string | URL,
@@ -146,11 +136,9 @@ export const downloadWithProgress = async (
   let buf;
 
   try {
-    // A response is compressed when Content-Encoding is present and not
-    // "identity". Content-Length then reflects the compressed transfer size
-    // while the body reader yields decompressed bytes, so it cannot be used
-    // to track progress: treat the total as unknown (-1) in that case.
-    // Otherwise total is -1 when there is no Content-Length header.
+    // With Content-Encoding other than "identity", Content-Length is the
+    // compressed size but the reader yields decompressed bytes, so the total
+    // is unknown (-1). It is also -1 without a Content-Length header.
     const compressed = (resp.headers.get(HeaderContentEncoding) || "")
       .split(",")
       .map((encoding) => encoding.trim().toLowerCase())
@@ -189,7 +177,7 @@ export const downloadWithProgress = async (
     buf = data.buffer;
   } catch (e) {
     console.log(`failed to send download progress event: `, e);
-    // Fetch arrayBuffer directly when it is not possible to get progress.
+    // Progress failed: fetch the body directly.
     buf = await fallback.arrayBuffer();
     cb?.({
       url,

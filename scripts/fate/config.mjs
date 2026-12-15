@@ -1,16 +1,15 @@
 // Which FATE test files to draw the compatibility subset from, and how big
-// each subset is. Grow these lists over time; keep them here so fetch.mjs,
-// select.mjs and run.mjs agree on what "fast" and "full" mean.
+// each subset is. Kept here so select.mjs and run.mjs agree on what "fast"
+// and "full" mean.
 //
 // The idea of measuring ffmpeg.wasm against FFmpeg's own FATE suite comes
 // from wasmpeg's COMPAT.md and CORRECTNESS.md
 // (https://github.com/wasmpeg/wasmpeg, LGPL-2.1-or-later).
 
 // .mak files under FFmpeg's tests/fate/ that define framecrc, framemd5, crc,
-// md5 or md5pipe tests. Extend this list to grow the subset; each addition
-// only needs the .mak file to exist in the pinned FFmpeg tag's tests/fate/
-// directory. Tests the runner cannot reproduce are left out by select.mjs,
-// and tests that are known to fail are listed in KNOWN_FAILURES below.
+// md5 or md5pipe tests. A new entry needs only the .mak file to exist in the
+// pinned tag. select.mjs leaves out tests the runner cannot reproduce;
+// known failures go in KNOWN_FAILURES below.
 export const MAK_FILES = [
   // Filters, scaling and resampling.
   "filter-audio.mak",

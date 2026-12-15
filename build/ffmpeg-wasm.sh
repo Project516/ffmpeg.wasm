@@ -7,13 +7,13 @@ set -euo pipefail
 
 EXPORT_NAME="createFFmpegCore"
 
-# Both cores now build FFmpeg n9.1 (libpostproc is gone since 9.0) and link the
-# fftools objects that build/ffmpeg.sh already compiled from FFmpeg's own
-# patched source tree (see build/patches/n9). The st core additionally links
-# a small cooperative pthread shim (src/pthread-fiber) so fftools' scheduler
-# (fftools/ffmpeg_sched.c), which pthread_creates a real thread per demuxer/
-# decoder/filtergraph/encoder/muxer, runs without SharedArrayBuffer; see
-# "FFmpeg upgrade plan" in AGENTS.md.
+# Both cores build FFmpeg n9.1 (libpostproc is gone since 9.0) and link the
+# fftools objects that build/ffmpeg.sh compiled from FFmpeg's own patched
+# source tree (see build/patches/n9). The st core also links a cooperative
+# pthread shim (src/pthread-fiber) so fftools' scheduler
+# (fftools/ffmpeg_sched.c), which pthread_creates a thread per demuxer/
+# decoder/filtergraph/encoder/muxer, runs without SharedArrayBuffer. See
+# docs/internals/cores.md.
 AVLIBS=(
   -Llibavcodec -Llibavdevice -Llibavfilter -Llibavformat -Llibavutil
   -Llibswresample -Llibswscale
@@ -87,8 +87,8 @@ if [ -n "${FFMPEG_ST:-}" ]; then
   # mutex/cond calls are redirected to src/pthread-fiber's cooperative
   # scheduler built on Emscripten fibers.
   #
-  # ASYNCIFY is required, not optional (core-jspi uses JSPI instead): emscripten implements
-  # emscripten_fiber_swap itself in src/lib/libasync.js and a build without
+  # ASYNCIFY is required (core-jspi uses JSPI instead): emscripten implements
+  # emscripten_fiber_swap in src/lib/libasync.js and a build without
   # ASYNCIFY only gets a stub that aborts. What the scheduler must not do is
   # call emscripten_sleep(), which would start a second asyncify operation
   # while a fiber swap is still rewinding; see pf_idle_wait in
@@ -96,14 +96,13 @@ if [ -n "${FFMPEG_ST:-}" ]; then
   PTHREAD_FIBER_FLAGS+=(
     "${PTHREAD_FIBER_SWITCH_FLAGS[@]}"
     # ASSERTIONS also turns on emscripten's checkIncomingModuleAPI(), which
-    # aborts at load when the caller supplies a Module property that is not in
+    # aborts at load when the caller supplies a Module property not in
     # INCOMING_MODULE_JS_API. @project516/ffmpeg-wasm always supplies
     # mainScriptUrlOrBlob (see packages/ffmpeg/src/worker.ts) and bind.js reads
-    # it in _locateFile, but emscripten only adds that property to the incoming
-    # list for a PTHREADS build, and the st core has none: without pthreads
-    # libpthread.js, which is what pulls it in, is not linked. So ASSERTIONS
-    # makes the st core fail to load while the mt core is fine. It costs speed
-    # too, so it comes out.
+    # it in _locateFile, but emscripten only adds that property for a PTHREADS
+    # build (libpthread.js pulls it in, and the st core does not link it). So
+    # ASSERTIONS makes the st core fail to load while the mt core is fine. It
+    # also costs speed.
     -sASSERTIONS=0
     -Wl,--wrap=pthread_create
     -Wl,--wrap=pthread_join
@@ -152,7 +151,7 @@ CONF_FLAGS=(
   -sEXPORTED_RUNTIME_METHODS=$(node src/bind/ffmpeg/export-runtime.js) # exported built-in functions
   -lworkerfs.js
   --pre-js src/bind/ffmpeg/bind.js        # extra bindings, contains most of the ffmpeg.wasm javascript code
-  # ffmpeg source code (or precompiled objects for the mt/n9 build; see above)
+  # fftools objects precompiled by build/ffmpeg.sh
   "${FFTOOLS[@]}"
 )
 

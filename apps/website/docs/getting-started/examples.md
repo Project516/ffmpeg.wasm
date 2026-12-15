@@ -4,12 +4,7 @@ import ExampleCard from "@site/src/components/common/ExampleCard";
 
 # Examples
 
-You can find how to use ffmpeg.wasm with frameworks here.
-
-:::caution
-Do remember to run `pnpm build` in the root of the repository before trying
-any of the examples.
-:::
+These examples show ffmpeg.wasm with several frameworks.
 
 <MuiThemeProvider>
   <Grid container rowSpacing={1} columnSpacing={1}>
@@ -41,7 +36,7 @@ any of the examples.
       <ExampleCard
         img="/img/angular.png"
         title="Angular"
-        desc="Angular (multithread version)"
+        desc="Angular (single thread version)"
         url="https://github.com/Project516/ffmpeg.wasm/tree/master/apps/angular-app"
       />
     </Grid>

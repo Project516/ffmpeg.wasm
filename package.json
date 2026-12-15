@@ -5,7 +5,7 @@
   "packageManager": "pnpm@12.6.0",
   "scripts": {
     "lint": "pnpm run lint:root && pnpm --if-present -r run lint",
-    "lint:root": "eslint tests",
+    "lint:root": "eslint tests && node scripts/lint.mjs",
     "check:doc-versions": "node scripts/check-doc-versions.mjs",
     "build": "pnpm --if-present -r run build",
     "serve": "node scripts/serve.mjs 3000",

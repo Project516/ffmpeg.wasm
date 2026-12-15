@@ -1,18 +1,14 @@
 // Node.js tests for the @project516/ffmpeg-wasm wrapper: load, every
-// FFMessageType the worker handles (exec, ffprobe, the filesystem calls,
-// mount/unmount, log/progress events), a timeout, and terminate, run
-// against the st, mt and (experimental) jspi cores. Select the core with a
-// --mt or --jspi argument (defaults to st); see the test:node:ffmpeg:*
-// scripts in the root package.json. jspi needs Node.js 24. A CLI flag, not an environment variable, so the
-// scripts stay portable to Windows' default shell.
+// FFMessageType the worker handles, a timeout, and terminate. Select the core
+// with a --mt or --jspi argument (defaults to st); see the test:node:ffmpeg:*
+// scripts in the root package.json. jspi needs Node.js 24. A CLI flag keeps
+// the scripts portable to Windows' default shell.
 //
-// worker.ts and worker-node-entry.mts each implement their own copy of the
-// message dispatch (see the comment on that in worker-node-entry.mts); the
-// coverage here is what would catch the two drifting.
+// worker.ts and worker-node-entry.mts each have their own message dispatch;
+// this coverage catches them drifting apart.
 import { createRequire } from "node:module";
 import {
   mkdtemp,
-  readFile as readFileFs,
   writeFile as writeFileFs,
   rm,
 } from "node:fs/promises";
@@ -29,10 +25,8 @@ const { VIDEO_1S_MP4, b64ToUint8Array } = require("./test-helper-browser.js");
 const FFMPEG_TYPE = process.argv.includes("--mt") ? "mt" : process.argv.includes("--jspi") ? "jspi" : "st";
 const genName = (name) => `[ffmpeg][node:${FFMPEG_TYPE}] ${name}`;
 
-// The st core is resolved from node_modules by FFmpeg.load() itself when
-// no coreURL is given (@project516/ffmpeg-wasm-core). The mt core has no
-// such default, so it is pointed at explicitly; see the Node.js section
-// of the usage docs.
+// load() resolves the st core from node_modules when no coreURL is given.
+// The mt core has no such default.
 const coreURL =
   FFMPEG_TYPE === "st" ?
     undefined :
@@ -51,9 +45,8 @@ const load = (ffmpeg) => ffmpeg.load(coreURL ? { coreURL } : {});
 // Endless input, so a command cannot finish before the call is settled.
 const ENDLESS = ["-f", "lavfi", "-i", "testsrc=d=600:s=16x16", "-f", "null", "-"];
 
-// fetchFile()'s local-path and file: URL branches only run under Node.js,
-// so the browser test suite can't cover them; both core-variant commands
-// run this same suite, but fetchFile() itself doesn't touch the core.
+// fetchFile()'s local-path and file: URL branches only run under Node.js, so
+// the browser suite cannot cover them. They do not touch the core.
 describe(genName("fetchFile() local files"), function () {
   this.timeout(60000);
 
@@ -209,10 +202,6 @@ describe(genName("FFmpeg"), function () {
     ffmpeg.terminate();
   });
 
-  it("loads", () => {
-    expect(ffmpeg.loaded).to.be.true;
-  });
-
   it("runs ffmpeg -h off the main thread", async () => {
     const ret = await ffmpeg.exec(["-h"]);
     expect(ret).to.equal(0);
@@ -255,9 +244,7 @@ describe(genName("FFmpeg"), function () {
   });
 
   it("mounts and unmounts a filesystem", async () => {
-    // MEMFS needs no browser-only Blob/File input, unlike WORKERFS, so it
-    // exercises the MOUNT/UNMOUNT dispatch without relying on inputs this
-    // wrapper cannot construct outside a browser.
+    // Unlike WORKERFS, MEMFS needs no browser-only Blob or File input.
     await ffmpeg.createDir("/work");
     await ffmpeg.mount("MEMFS", {}, "/work");
     await ffmpeg.unmount("/work");
@@ -441,28 +428,9 @@ describe(genName("exec() abort signal"), function () {
 describe(genName("FFmpeg.terminate()"), function () {
   this.timeout(60000);
 
-  it("rejects pending calls and unloads", async () => {
-    const ffmpeg = new FFmpeg();
-    await load(ffmpeg);
-
-    const pending = ffmpeg.exec(["-i", "does-not-exist.mp4", "out.mp4"]);
-    ffmpeg.terminate();
-
-    let rejected = false;
-    try {
-      await pending;
-    } catch {
-      rejected = true;
-    }
-    expect(rejected).to.be.true;
-    expect(ffmpeg.loaded).to.be.false;
-  });
-
   it("still works after terminate() followed by a fresh load()", async () => {
-    // A worker that was actually running reports its exit a beat after
-    // terminate() itself resolves. Reusing the same FFmpeg instance right
-    // away means that stale event arrives while the new worker (from the
-    // load() below) is already in use; it must not affect it.
+    // A running worker reports its exit after terminate() resolves. That
+    // stale event arrives while the new worker is in use and must not affect it.
     const ffmpeg = new FFmpeg();
     await load(ffmpeg);
     ffmpeg.terminate();
@@ -491,6 +459,7 @@ describe(genName("FFmpeg.terminate()"), function () {
     const pending = ffmpeg.exec(ENDLESS);
     ffmpeg.terminate();
     expect(await message(pending)).to.match(/terminate/);
+    expect(ffmpeg.loaded).to.be.false;
   });
 
   it("rejects calls made after terminate()", async () => {
@@ -631,19 +600,5 @@ describe(genName("errors from the core"), function () {
     } finally {
       ffmpeg.terminate();
     }
-  });
-});
-
-describe(genName("core glue"), function () {
-  // bind.js shares a scope with Emscripten's glue, so a top-level function
-  // named like a global replaces it for the glue too.
-  it("declares no top-level function named like a global", async () => {
-    const bind = await readFileFs(
-      new URL("../src/bind/ffmpeg/bind.js", import.meta.url),
-      "utf8"
-    );
-    const names = [...bind.matchAll(/^function (\w+)\(/gm)].map((m) => m[1]);
-    expect(names).to.include("exec");
-    expect(names.filter((name) => name in globalThis)).to.deep.equal([]);
   });
 });

@@ -24,13 +24,13 @@ export interface FFMessageLoadConfig {
    * `ffmpeg-core.worker.js` URL.
    *
    * @deprecated Multi-threaded cores built with emsdk >= 3.1.68 fold the
-   * pthread worker into the main core script, so there is no separate
-   * worker.js to point at anymore. Accepted for backward compatibility but
-   * has no effect.
+   * pthread worker into the main core script. Accepted for backward
+   * compatibility but has no effect.
    */
   workerURL?: string;
   /**
-   * `ffmpeg.worker.js` URL. This worker is spawned when FFmpeg.load() is called, it is an essential worker and usually you don't need to update this config.
+   * `ffmpeg.worker.js` URL. `FFmpeg.load()` spawns this worker. You usually do
+   * not need to change it.
    *
    * Browser only: under Node.js, `load()` always runs the bundled
    * `worker_threads` entry and ignores this option.

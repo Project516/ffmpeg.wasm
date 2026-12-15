@@ -97,7 +97,7 @@ export function renderPage(fate, bench) {
   const lines = [
     "# FATE and benchmark results",
     "",
-    "This page is generated from `baseline/fate.json` and `baseline/bench.json` by `node scripts/baseline/docs.mjs`. Do not edit it by hand. [FATE and benchmarks](./fate-and-benchmarks.md) explains how the numbers are produced and how to update them.",
+    "This page is generated from `baseline/fate.json` and `baseline/bench.json` by `node scripts/baseline/docs.mjs`. Do not edit it by hand. [FATE and benchmarks](./fate-and-benchmarks.md) explains how the numbers are produced.",
     "",
   ];
   if (fate) lines.push(...fateSection(fate));

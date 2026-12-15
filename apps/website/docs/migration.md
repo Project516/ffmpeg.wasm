@@ -11,8 +11,8 @@ import Paper from '@mui/material/Paper';
 
 This fork publishes under the `@project516` npm scope as `ffmpeg-wasm*`
 packages starting with 0.13.1, since it cannot publish to the upstream
-`@ffmpeg` scope. The API is unchanged; only
-package names and a couple of build-time details move.
+`@ffmpeg` scope. The API is unchanged. Only
+package names and a couple of build-time details change.
 
 1. Swap the packages:
 
@@ -30,13 +30,12 @@ package names and a couple of build-time details move.
 
 4. Drop the `workerURL` option from `load()` if you set it, and remove any
    reference to `ffmpeg-core.worker.js`. Current builds no longer emit that
-   file; the multi-threaded core's pthread worker is folded into
-   `ffmpeg-core.js`, and `workerURL` is now ignored.
+   file. The multi-threaded core's pthread worker is part of
+   `ffmpeg-core.js`, and `workerURL` is ignored.
 
 # Migrating from 0.11.x to 0.12+
 
-As 0.12+ is not backward compatible with 0.11.x, below is a quick mapping
-table to transform 0.11.x to 0.12+
+0.12+ is not backward compatible with 0.11.x. This table maps 0.11.x code to 0.12+.
 
 <MuiThemeProvider>
     <TableContainer>
@@ -51,7 +50,7 @@ table to transform 0.11.x to 0.12+
         <TableBody>
           {[
             {"0.11.x": "import { createFFmpeg } from '@ffmpeg/ffmpeg'", "0.12+": "import { FFmpeg } from '@ffmpeg/ffmpeg'", note: ""},
-            {"0.11.x": "createFFmpeg()", "0.12+": "new FFmpeg()", note: "argumens of createFFmpeg() is moved to ffmpeg.load()"},
+            {"0.11.x": "createFFmpeg()", "0.12+": "new FFmpeg()", note: "arguments of createFFmpeg() move to ffmpeg.load()"},
             {"0.11.x": "await ffmpeg.load()", "0.12+": "await ffmpeg.load()", note: ""},
             {"0.11.x": "await ffmpeg.run(...args)", "0.12+": "await ffmpeg.exec([...args])", note: ""},
             {"0.11.x": "ffmpeg.FS.writeFile()", "0.12+": "await ffmpeg.writeFile()", note: ""},

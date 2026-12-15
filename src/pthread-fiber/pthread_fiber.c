@@ -1,20 +1,18 @@
 /*
  * Cooperative pthread_* shim for the st core, built on Emscripten fibers.
  *
- * The st core has no SharedArrayBuffer, so there is no real concurrency
- * available. FFmpeg n9's fftools scheduler (fftools/ffmpeg_sched.c) still
- * calls real pthread_create/mutex/cond APIs, so this file gives every
- * "thread" its own cooperatively-scheduled fiber: exactly one fiber's C code
- * runs at a time, and control only passes to another fiber at an explicit
- * blocking point (mutex contention, cond wait, join, sleep).
+ * The st core has no SharedArrayBuffer, so no real concurrency. FFmpeg n9's
+ * fftools scheduler (fftools/ffmpeg_sched.c) still calls real
+ * pthread_create/mutex/cond, so every "thread" here is a cooperatively
+ * scheduled fiber. Exactly one fiber's C code runs at a time, and control
+ * passes only at a blocking point (mutex contention, cond wait, join, sleep).
  *
- * Every symbol here is reached via linker wrapping (`-Wl,--wrap=pthread_create`
- * etc., see build/ffmpeg-wasm.sh), not by FFmpeg including pthread_fiber.h.
- * That keeps this shim from colliding with emscripten's own non-pthread
- * libc stub (system/lib/pthread/library_pthread_stub.c), which defines
- * several of these names as plain strong symbols; wrapping redirects only
- * the symbols we actually replace and leaves the rest of that stub object
- * (pthread_rwlock_*, sem_*, barriers) untouched.
+ * Symbols are reached by linker wrapping (`-Wl,--wrap=pthread_create` etc.,
+ * see build/ffmpeg-wasm.sh), not by FFmpeg including pthread_fiber.h.
+ * Emscripten's non-pthread libc stub (system/lib/pthread/library_pthread_stub.c)
+ * defines several of these names as strong symbols; wrapping redirects only
+ * the symbols replaced and leaves the rest of that stub (pthread_rwlock_*,
+ * sem_*, barriers) alone.
  *
  * With PFIBER_JSPI (the opt-in core-jspi build) the scheduler is the same but
  * a switch suspends the wasm stack through JSPI instead of swapping Asyncify
@@ -39,39 +37,32 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Threads a single FFmpeg run can have alive at once: one per demuxer,
- * decoder, filtergraph, encoder and muxer, which for a transcode of any
- * complexity is well under a dozen. Overridable at build time for the ones
- * that are not.
+/* Threads one FFmpeg run can have alive at once: one per demuxer, decoder,
+ * filtergraph, encoder and muxer, well under a dozen for a typical transcode.
+ * Overridable at build time.
  *
  * The cost is per live fiber, not per slot: a fiber allocates its C stack and
- * asyncify stack on creation and frees them when it is reaped, so a run with
- * three threads alive at once pays for three, not for PFIBER_MAX. The ceiling
- * therefore bounds what a single run may create rather than what it reserves,
- * and __wrap_pthread_create reports it and returns EAGAIN rather than growing
- * past the table. */
+ * asyncify stack on creation and frees them when reaped. __wrap_pthread_create
+ * reports the ceiling and returns EAGAIN rather than growing past the table. */
 #ifndef PFIBER_MAX
 #define PFIBER_MAX 48
 #endif
 
-/* Each fiber gets a C stack and, separately, the asyncify stack that
+/* Each fiber gets a C stack and a separate asyncify stack that
  * emscripten_fiber_swap unwinds into.
  *
- * The two must be the same size, and that is the whole point of the pair.
- * Unwinding saves every frame it passes through onto the asyncify stack, so
- * the asyncify stack has to hold the deepest chain the fiber can be in, which
- * is bounded by its C stack. Too small does not fault: the unwind writes past
- * the end of the region and the damage shows up later as something unrelated,
- * which is what a st core that hangs on some transcodes and not others looks
- * like.
+ * The two must be the same size. Unwinding saves every frame onto the asyncify
+ * stack, so it has to hold the deepest chain the fiber can be in, which the C
+ * stack bounds. Too small does not fault: the unwind writes past the end of
+ * the region and the damage shows up later as something unrelated, like a st
+ * core that hangs on some transcodes and not others.
  *
- * 8MB because 2MB was tried and the filter task overflowed, carrying the
- * deepest chain in the program: filter_thread -> read_frames -> ... ->
- * avcodec_open2 -> ... -> av_log.
+ * 8MB because 2MB overflowed in the filter task, which carries the deepest
+ * chain in the program: filter_thread -> read_frames -> ... -> avcodec_open2
+ * -> ... -> av_log.
  *
- * These are per fiber and unrelated to -sASYNCIFY_STACK_SIZE, which sizes the
- * single module-wide stack that only emscripten_sleep() uses. Nothing here
- * calls that. */
+ * Unrelated to -sASYNCIFY_STACK_SIZE, which sizes the single module-wide stack
+ * that only emscripten_sleep() uses. Nothing here calls that. */
 #define PFIBER_STACK_SIZE (8 * 1024 * 1024)
 #ifdef PFIBER_JSPI
 /* Suspended JSPI stacks live in the engine, not in this region. */
@@ -83,21 +74,18 @@
 /* Both stacks come out of one allocation, asyncify stack last, with this much
  * slack after it.
  *
- * The asyncify stack is the one that can be overrun, because nothing checks it
- * while it is being written (see pf_check_asyncify_stack), and it is written
- * from the bottom of its region upward, so an overrun runs off the top. As a
- * separate malloc that top end is whatever the heap put next, which for a fiber
- * created in the middle of a transcode is FFmpeg's own buffers. An overrun
- * there is then silent: it corrupts a frame or a queue and the run dies later
- * somewhere unrelated, which is exactly the shape of this core's bug.
+ * The asyncify stack can be overrun because nothing checks it while it is
+ * written (see pf_check_asyncify_stack), and it is written upward from the
+ * bottom of its region, so an overrun runs off the top. In a separate malloc
+ * that top end is whatever the heap put next, for a fiber created mid-transcode
+ * FFmpeg's own buffers. The overrun is then silent and the run dies later
+ * somewhere unrelated.
  *
- * Making it the last thing in the fiber's own allocation means an overrun has
- * to cross this much dead space first, and once it does, the stack pointer is
- * past the end of the asyncify region that pf_check_asyncify_stack compares
- * against, so the run reports an overrun and stops instead of carrying the
- * damage onward. The slack is a megabyte because that is more unwinding than
- * any call in FFmpeg does; reaching the far end of it means something is
- * recursing without bound, which is worth knowing. */
+ * With the slack last in the fiber's own allocation, an overrun crosses dead
+ * space first. Once it does, the stack pointer is past the end of the asyncify
+ * region that pf_check_asyncify_stack compares against, so the run reports an
+ * overrun and stops. 1MB is more unwinding than any FFmpeg call does; reaching
+ * the far end means unbounded recursion. */
 #ifdef PFIBER_JSPI
 #define PFIBER_GUARD_SIZE 0
 #else
@@ -113,12 +101,11 @@
 #define PFIBER_REGION_SIZE \
     (PFIBER_STACK_SIZE + PFIBER_ASYNCIFY_STACK_SIZE + PFIBER_GUARD_SIZE)
 
-/* g_main is the odd one out: it runs the whole of main() on the module's own
- * stack (-sSTACK_SIZE=5MB in build/ffmpeg-wasm.sh) rather than on a stack
- * allocated here, so its asyncify stack has to cover that. Same rule, and the
- * same reason 64KB and then 1MB were not enough: ffmpeg_opt_run -> transcode
- * -> scheduler_run -> sch_wait -> pthread_cond_timedwait -> the scheduler is
- * a deep chain to be unwinding. */
+/* g_main runs main() on the module's own stack (-sSTACK_SIZE=5MB in
+ * build/ffmpeg-wasm.sh), not one allocated here, so its asyncify stack has to
+ * cover that. 64KB and 1MB were not enough: ffmpeg_opt_run -> transcode ->
+ * scheduler_run -> sch_wait -> pthread_cond_timedwait -> the scheduler is a
+ * deep chain to unwind. */
 #define PFIBER_MAIN_ASYNCIFY_STACK_SIZE (8 * 1024 * 1024)
 
 typedef struct pfiber {
@@ -151,15 +138,15 @@ static pfiber_t *g_current = NULL;
 static int g_initialized = 0;
 
 /* Backing struct for a pthread_mutex_t. The opaque musl struct is treated as
- * a lazily-allocated pointer to one of these, stored in its first
- * sizeof(void*) bytes (a zero-initialized PTHREAD_MUTEX_INITIALIZER mutex
- * therefore reliably means "not yet allocated").
+ * a lazily allocated pointer to one of these, stored in its first
+ * sizeof(void*) bytes (so a zero-initialized PTHREAD_MUTEX_INITIALIZER mutex
+ * means "not yet allocated").
  *
  * epoch is bumped by every pfiber_reset(). Most of FFmpeg's mutexes are
- * file-scope statics, so the block behind one outlives the exec() that filled
- * it, and with it the owner left by a fiber that was mid-lock when that exec
- * ended. A later exec() then blocks forever on a lock held by a fiber that no
- * longer exists, because nothing is ever going to unlock it. */
+ * file-scope statics, so the block outlives the exec() that filled it, and
+ * with it the owner left by a fiber that was mid-lock when that exec ended. A
+ * later exec() would block forever on a lock held by a fiber that no longer
+ * exists. */
 typedef struct {
     pfiber_t *owner;
     unsigned epoch;
@@ -173,15 +160,13 @@ static unsigned g_epoch = 1;
 
 /* Wall-clock of the last fiber switch, and the switch and wait counts since
  * the call started. A stall is progress that stopped, not one long wait:
- * ffmpeg_sched's sch_wait() polls on a short timeout, so a pipeline that will
- * never finish shows up as thousands of short waits rather than one long one.
+ * ffmpeg_sched's sch_wait() polls on a short timeout, so a pipeline that never
+ * finishes shows up as thousands of short waits.
  *
- * The clock is deliberately the last switch and not the last time something
- * became runnable. Those differ exactly when the scheduler is thrashing, which
- * is the case worth reporting: a run where fibers keep waking each other and
- * going straight back to sleep never lets the second clock expire, so it looks
- * alive however long it goes on. Counting switches and waits alongside the
- * report says which of the two it is. */
+ * The clock is the last switch, not the last time something became runnable.
+ * They differ when the scheduler thrashes: fibers that keep waking each other
+ * and going back to sleep would never let a runnable-based clock expire. The
+ * counts in the report say which case it is. */
 static double g_last_switch_ms;
 static unsigned long long g_switches;
 static unsigned long long g_idle_waits;
@@ -199,12 +184,11 @@ static unsigned long long g_mutex_spins;
 static void *g_main_stack_base, *g_main_stack_limit;
 #endif
 
-/* Same epoch mechanism as pf_mutex_t, for the same reason: the block behind a
- * cond_var outlives the exec() that allocated it, because FFmpeg's cond_vars
- * are file-scope statics that are never destroyed. Which fibers are waiting
- * lives in pfiber_t.wait_on, and pfiber_reset() clears the table those live
- * in, so no waiter can carry across a call; the epoch is here to reclaim the
- * block rather than to invalidate anything. */
+/* Same epoch mechanism as pf_mutex_t, for the same reason: FFmpeg's cond_vars
+ * are file-scope statics that are never destroyed, so the block outlives the
+ * exec() that allocated it. Waiters live in pfiber_t.wait_on, which
+ * pfiber_reset() clears, so none carries across a call; the epoch reclaims the
+ * block rather than invalidating anything. */
 typedef struct {
     unsigned epoch;
 } pf_cond_t;
@@ -217,9 +201,8 @@ static pfiber_t *pfiber_at(int idx)
     return idx < 0 ? &g_main : &g_table[idx];
 }
 
-/* Going to sleep and waking up, in one place each, so blocked_since_ms cannot
- * be left stale: a fiber that is marked runnable but still looks blocked is
- * what a stall report has to be able to rule out. */
+/* Block and wake in one place each so blocked_since_ms cannot go stale: a
+ * stall report must be able to rule out a runnable fiber that looks blocked. */
 static void pf_block(pfiber_t *f)
 {
     f->state = PF_BLOCKED;
@@ -236,43 +219,39 @@ static void pf_unblock(pfiber_t *f)
  * `wake_at_ms` (0 meaning "no deadline of my own"), then return so the
  * caller's scheduler loop can re-pick who runs.
  *
- * This cannot yield to the browser, and the reason is specific. Emscripten
- * implements emscripten_fiber_swap in src/lib/libasync.js: the swap unwinds
- * the outgoing fiber to JS and the trampoline rewinds into the incoming one,
- * which leaves Asyncify.state at Rewinding for as long as any fiber's C code
- * is running. emscripten_sleep() reaches Asyncify.handleSleep(), which only
- * starts a sleep when the state is Normal; in the Rewinding state it takes the
- * "stop a resume" branch instead, calls _asyncify_stop_rewind(), frees
- * currData, and returns without sleeping at all. That leaves the rewound
- * fiber stack live with its asyncify data gone. Spinning is the only correct
- * option short of not using fibers.
+ * This cannot yield to the browser. Emscripten implements
+ * emscripten_fiber_swap in src/lib/libasync.js: the swap unwinds the outgoing
+ * fiber to JS and the trampoline rewinds into the incoming one, which leaves
+ * Asyncify.state at Rewinding for as long as any fiber's C code runs.
+ * emscripten_sleep() reaches Asyncify.handleSleep(), which only starts a sleep
+ * when the state is Normal. In Rewinding it takes the "stop a resume" branch:
+ * calls _asyncify_stop_rewind(), frees currData, and returns without sleeping.
+ * That leaves the rewound fiber stack live with its asyncify data gone.
+ * Spinning is the only correct option short of not using fibers.
  *
- * So the spin is bounded rather than open-ended. It is only ever waiting for a
- * deadline, and FFmpeg's are short (ffmpeg_sched's sch_wait() polls every
- * 5ms). A run that goes PF_STALL_REPORT_MS without a single fiber switch is
- * reported fiber by fiber with its switch and wait counts, so a stall is
- * diagnosable from a log instead of being a frozen tab, and one with no
- * deadline pending at all is a real deadlock and aborts.
+ * The spin is bounded. It only waits for a deadline, and FFmpeg's are short
+ * (ffmpeg_sched's sch_wait() polls every 5ms). A run that goes
+ * PF_STALL_REPORT_MS without a fiber switch is reported fiber by fiber with
+ * its switch and wait counts, so a stall is diagnosable from a log instead of
+ * a frozen tab. One with no deadline pending is a real deadlock and aborts.
  */
 #define PF_STALL_REPORT_MS 5000
-/* Switches in one second that mean a livelock rather than a working pipeline.
- * Every blocking point is a switch, and a transcode of any length does tens of
- * thousands of them spread over seconds; thousands inside one second is the
- * scheduler handing control around without the pipeline moving. */
+/* Switches in one second that mean a livelock. Every blocking point is a
+ * switch and a long transcode does tens of thousands spread over seconds;
+ * thousands inside one second is the scheduler passing control around without
+ * the pipeline moving. */
 #define PF_SWITCH_REPORT_PER_SEC 2000
-/* Passes between clock reads, which is the cost of a clock read against the
- * work skipped between them. See pf_idle_wait. */
+/* Passes between clock reads, to amortize the clock cost. See pf_idle_wait. */
 #define PF_IDLE_CLOCK_EVERY 4096
 
-/* Reports go to console.error, and to Module.logger as well.
+/* Reports go to console.error and to Module.logger.
  *
- * console.error alone is not enough to diagnose a hang. The runners that
- * matter here capture Module.logger, not the console: scripts/fate/run.mjs
- * keeps the last 200 logger lines and puts them in the results JSON. console.error
- * to a pipe is written asynchronously in Node, so a report written while the
- * process is being SIGKILLed at a watchdog can be lost, and a hang produces its
- * reports exactly during that window. Module.logger is collected in-process, so
- * whatever the caller records survives. */
+ * console.error alone cannot diagnose a hang. The runners capture
+ * Module.logger, not the console: scripts/fate/run.mjs keeps the last 200
+ * logger lines in the results JSON. Node writes console.error to a pipe
+ * asynchronously, so a report can be lost when the process is SIGKILLed at a
+ * watchdog, which is when a hang produces its reports. Module.logger is
+ * collected in-process. */
 EM_JS(void, pf_report_js, (const char *s), {
   var msg = UTF8ToString(s);
   console.error(msg);
@@ -280,8 +259,7 @@ EM_JS(void, pf_report_js, (const char *s), {
   if (logger) logger({ type: 'stderr', message: msg });
 });
 
-/* Writes every fiber's state, what it is blocked on and for how long, so a
- * stall says who is waiting on whom instead of just hanging. */
+/* Writes every fiber's state, what it is blocked on and for how long. */
 static void pf_report_stall(double now_ms)
 {
     static const char *names[] = { "free", "runnable", "blocked", "done" };
@@ -308,25 +286,23 @@ static void pf_report_stall(double now_ms)
     pf_report_js(buf);
 }
 
-/* Reports the two shapes of stall there is no other way to see from here.
- * Called from every place the scheduler regains control, so it runs even when
- * the run never becomes idle: a fiber that spins without blocking would
- * otherwise keep the whole diagnostic quiet. */
+/* Reports the two shapes of stall. Called wherever the scheduler regains
+ * control, so it runs even when the run never becomes idle: a fiber that spins
+ * without blocking would otherwise keep the diagnostic quiet. */
 static void pf_report_if_stalled(double now)
 {
-    /* Nothing has run at all: nothing is runnable, which pf_idle_wait's abort
-     * catches unless a poll is still pending. ffmpeg_sched's main fiber keeps
-     * one, polling stats_period apart for the muxers to report in. */
+    /* No switch for too long: nothing is runnable. pf_idle_wait's abort
+     * catches that unless a poll is still pending, and ffmpeg_sched's main
+     * fiber keeps one, polling stats_period apart for the muxers. */
     if (now - g_last_switch_ms > PF_STALL_REPORT_MS) {
         g_last_switch_ms = now;
         pf_report_stall(now);
         return;
     }
 
-    /* The other shape of hang: fibers that keep waking each other and going
-     * straight back to sleep. Every wait such a run makes is a short one, so
-     * neither check above can see it, and it looks busy from in here. The rate
-     * is what tells it apart from a pipeline doing real work. */
+    /* Livelock: fibers keep waking each other and going back to sleep. Every
+     * wait is short, so the check above cannot see it. The switch rate tells it
+     * apart from a pipeline doing real work. */
     if (now - g_rate_ms >= 1000) {
         unsigned long long switches = g_switches - g_reported_switches;
         double window_ms = now - g_rate_ms;
@@ -349,15 +325,13 @@ static void pf_idle_wait(double wake_at_ms)
     double now = pf_now_ms();
     g_idle_waits++;
 
-    /* Sample the clock in batches, not every pass. pf_now_ms is a clock_gettime,
-     * which is a JavaScript import under Emscripten, so reading it on every
-     * iteration turns a five millisecond wait into millions of JS calls and
-     * makes a whole transcode look like a hang.
+    /* Sample the clock in batches. pf_now_ms is a clock_gettime, a JavaScript
+     * import under Emscripten, so reading it every iteration turns a 5ms wait
+     * into millions of JS calls and makes a whole transcode look like a hang.
      *
-     * Nothing but the sample can change anything: this fiber is the only one
-     * running, so nothing else can wake, block or arm a deadline until control
-     * leaves here. The checks that depend on the clock therefore belong in the
-     * sampled pass, and the passes between them only wait. */
+     * Only the sample can change anything: this fiber is the only one running,
+     * so nothing can wake, block or arm a deadline until control leaves here.
+     * Clock-dependent checks belong in the sampled pass. */
     for (unsigned long long i = 0;; i++) {
         if (i % PF_IDLE_CLOCK_EVERY != 0)
             continue;
@@ -377,13 +351,13 @@ static void pf_idle_wait(double wake_at_ms)
             }
         }
         /* Before handing control back: ffmpeg_sched's main fiber keeps a poll
-         * pending and so wakes this loop every stats_period, and an early
-         * return above the checks would skip them on every pass. */
+         * pending and wakes this loop every stats_period, so an earlier return
+         * would skip the checks on every pass. */
         pf_report_if_stalled(now);
 
-        /* Hand control back as soon as a fiber is runnable again. Falling
-         * through to the checks below instead aborts on the one deadline just
-         * expired, since the fiber it woke is no longer a pending deadline. */
+        /* Return as soon as a fiber is runnable. Falling through to the checks
+         * below would abort on the deadline just expired, since the fiber it
+         * woke is no longer a pending deadline. */
         if (woke_someone)
             return;
 
@@ -394,9 +368,8 @@ static void pf_idle_wait(double wake_at_ms)
                 something_can_wake_us = 1;
         }
         if (!something_can_wake_us) {
-            /* The round-robin in pfiber_reschedule only calls here after
-             * finding no runnable fiber anywhere, so with no deadline left
-             * either, nothing can ever run again. */
+            /* Reached when no fiber is runnable, or a sleeper waits on its
+             * own deadline. With no deadline left nothing can run again. */
             char msg[256];
             snprintf(msg, sizeof(msg),
                      "pthread-fiber: no fiber is runnable and none has a "
@@ -427,24 +400,22 @@ static double pf_now_ms(void)
 
 /*
  * (Re)capture the main fiber's context. Called at the start of every top-level
- * invocation, not just the first one.
+ * invocation, not just the first.
  *
- * This has to be repeatable. bind.js wraps each exec()/ffprobe() in
- * stackSave()/stackRestore(), because ffmpeg finishes by calling exit(), which
- * Emscripten implements by throwing, and nothing unwinds the wasm stack for
- * it. So each call runs on a stack pointer the previous call moved and then
- * put back, while emscripten_fiber_init_from_current_context() captures the
- * stack pointer as it is right now. Capture it once and every later call
- * inherits a context that describes a stack frame which no longer exists:
- * the first exec() transcodes fine and the second spins at 100% CPU during
- * startup, where neither the browser nor Node can pause it, because it never
- * reaches a safepoint.
+ * bind.js wraps each exec()/ffprobe() in stackSave()/stackRestore(), because
+ * ffmpeg finishes by calling exit(), which Emscripten implements by throwing,
+ * and nothing unwinds the wasm stack for it. Each call therefore runs on a
+ * stack pointer the previous call moved and put back, while
+ * emscripten_fiber_init_from_current_context() captures the stack pointer as
+ * it is now. Captured once, every later call inherits a context for a stack
+ * frame that no longer exists: the first exec() transcodes fine and the second
+ * spins at 100% CPU during startup, where neither the browser nor Node can
+ * pause it because it never reaches a safepoint.
  *
  * Freeing the table entries here is safe even if the previous call died with
- * fibers still marked runnable: clearing g_table leaves no pointer to them, so
- * the scheduler can never select one again, and a fiber's own stack must not be
- * freed by the fiber itself, which is why this runs here and not in the
- * trampoline.
+ * fibers still runnable: clearing g_table leaves no pointer to them, so the
+ * scheduler never selects one again. A fiber must not free its own stack, which
+ * is why this runs here and not in the trampoline.
  */
 static void pfiber_reset(void)
 {
@@ -452,14 +423,14 @@ static void pfiber_reset(void)
         free(g_table[i].region);
     }
     memset(g_table, 0, sizeof(g_table));
-    /* Epoch 0 is never handed out, so a wrapped counter cannot make a mutex
-     * left over from 2^32 calls ago look like the current one. */
+    /* Epoch 0 is never handed out, so a wrapped counter cannot make a stale
+     * mutex look current. */
     if (++g_epoch == 0)
         g_epoch = 1;
 
-    /* The old g_main.asyncify_stack is reachable through the memset below, so
-     * free it first. Without this every exec() leaks a megabyte, and an
-     * application that runs ffmpeg thousands of times runs the heap out. */
+    /* Free before the memset below drops the pointer. Otherwise every exec()
+     * leaks the stack and an app that runs ffmpeg thousands of times runs the
+     * heap out. */
     free(g_main.asyncify_stack);
     memset(&g_main, 0, sizeof(g_main));
     g_main.state = PF_RUNNABLE;
@@ -469,11 +440,9 @@ static void pfiber_reset(void)
     /* See g_main_stack_base: this is the one moment they still describe it. */
     g_main_stack_base = (void *)emscripten_stack_get_base();
     g_main_stack_limit = (void *)emscripten_stack_get_end();
-    /* Slack for the same reason a fiber's region has it, see
-     * PFIBER_GUARD_SIZE: this stack is written without a check while it is
-     * being unwound onto, and g_main carries the deepest chain in the program.
-     * asyncify_stack_size stays the usable size, which is what
-     * pf_check_asyncify_stack compares against. */
+    /* Slack for the same reason as a fiber's region, see PFIBER_GUARD_SIZE.
+     * g_main carries the deepest chain in the program. asyncify_stack_size
+     * stays the usable size that pf_check_asyncify_stack compares against. */
     g_main.asyncify_stack = malloc(PFIBER_MAIN_ASYNCIFY_STACK_SIZE + PFIBER_GUARD_SIZE);
     g_main.asyncify_stack_size = PFIBER_MAIN_ASYNCIFY_STACK_SIZE;
     if (!g_main.asyncify_stack) {
@@ -494,9 +463,7 @@ static void pfiber_reset(void)
     g_initialized = 1;
 }
 
-/* Exported so bind.js can call it at the top of exec()/ffprobe(). Declared
- * without pthread_fiber.h on the FFmpeg side because the linker --wrap flags
- * are what pull this file in; see the comment at the top of the file. */
+/* Exported so bind.js can call it at the top of exec()/ffprobe(). */
 void pfiber_begin_call(void)
 {
     pfiber_reset();
@@ -508,12 +475,10 @@ static void pfiber_ensure_main(void)
         pfiber_reset();
 }
 
-/* Wake every fiber blocked on the given mutex/cond pointer. Waking more than
- * the eventual winner (for a mutex) is harmless: the loser just re-blocks on
- * its next check. A cond_signal that wakes every waiter instead of exactly
- * one is a deliberate simplification: FFmpeg's callers already loop on their
- * own predicate, so an extra spurious wakeup is legal pthread_cond_wait
- * behavior, not a bug. */
+/* Wake every fiber blocked on the given mutex/cond pointer. Extra mutex
+ * wakeups are harmless: the loser re-blocks on its next check. cond_signal
+ * wakes every waiter instead of one: FFmpeg's callers loop on their own
+ * predicate, and a spurious wakeup is legal pthread_cond_wait behavior. */
 static void pf_wake_waiters_on(void *ptr)
 {
     for (int i = -1; i < PFIBER_MAX; i++) {
@@ -528,18 +493,16 @@ static void pf_wake_waiters_on(void *ptr)
 /* Bounds check on the asyncify stack, which has none of its own.
  *
  * A fiber's C frames are unwound onto this buffer when it is switched away
- * from, and emscripten_fiber_swap does not check it: the unwind walks the stack
- * pointer down and writes each frame without ever comparing it against the end
- * of the buffer. -sSTACK_OVERFLOW_CHECK does not cover it either, that one
- * watches the C stack, which is a different allocation. So an unwind deeper than
- * the buffer writes past it into whatever the heap put next, and the run then
- * misbehaves somewhere unrelated to the cause: a hang, or a crash in code that
- * has nothing to do with it. This is the only place both ends of the buffer are
- * known, so the check goes here.
+ * from. emscripten_fiber_swap writes each frame without comparing against the
+ * end of the buffer, and -sSTACK_OVERFLOW_CHECK does not cover it because it
+ * watches the C stack, a different allocation. An unwind deeper than the buffer
+ * writes into whatever the heap put next, and the run misbehaves somewhere
+ * unrelated: a hang, or a crash in unrelated code. This is the only place both
+ * ends of the buffer are known.
  *
- * Called after a switch has completed, so an overflow it reports has already
- * happened. It is a report, not prevention: the distance past the end is what
- * says whether the buffer is too small, which is the number needed to size it.
+ * Called after a switch completes, so a reported overflow has already
+ * happened. It reports, it does not prevent: the distance past the end is the
+ * number needed to size the buffer.
  */
 #ifndef PFIBER_JSPI
 static void pf_check_asyncify_stack(pfiber_t *f)
@@ -564,9 +527,8 @@ static void pf_check_asyncify_stack(pfiber_t *f)
 
 /*
  * The scheduler. Called from every blocking point. On each pass:
- *  1. Free the stacks of any finished, detached fiber (must happen here,
- *     never inside the exiting fiber itself, since a fiber must not free
- *     its own currently-in-use stack).
+ *  1. Free the stacks of any finished, detached fiber (here, never inside
+ *     the exiting fiber, which must not free its own stack in use).
  *  2. Round-robin to the next PF_RUNNABLE fiber other than the current one.
  *  3. If one exists, switch to it.
  *  4. If none exists and the caller was only voluntarily yielding (still
@@ -595,16 +557,13 @@ static pfiber_t *pfiber_pick(void)
 
         /*
          * Expire any pthread_cond_timedwait whose deadline has passed. This
-         * must happen here, in the scheduler itself, not just as a check in
-         * cond_timedwait's own retry loop: that loop only gets control back
-         * via this function returning, and the loop below only returns
-         * control to a fiber by finding it PF_RUNNABLE. A fiber that put
-         * itself to sleep as PF_BLOCKED with a deadline would otherwise
-         * never be picked again once no *other* fiber is runnable either,
-         * since nothing marks it runnable on its behalf -- that was the
-         * st core's transcode hang: main's sch_wait() timedwait parked
-         * forever once every worker fiber was also blocked, because nobody
-         * ever declared the deadline itself as a reason to run again.
+         * must happen in the scheduler, not just in cond_timedwait's own retry
+         * loop: that loop only regains control when this function returns, and
+         * the loop below only runs a fiber it finds PF_RUNNABLE. A fiber
+         * blocked with a deadline would never be picked again once no other
+         * fiber is runnable, since nothing marks it runnable. That was a st
+         * core transcode hang: main's sch_wait() timedwait parked forever once
+         * every worker fiber was also blocked.
          */
         for (int i = -1; i < PFIBER_MAX; i++) {
             pfiber_t *f = pfiber_at(i);
@@ -680,26 +639,23 @@ static void pfiber_reschedule(void)
     pfiber_enter_next(prev, next);
 #else
     emscripten_fiber_swap(&prev->ctx, &next->ctx);
-    /* Only the way back needs fixing up, and only for g_main: it runs
-     * on the module stack, which
-     * emscripten_fiber_init_from_current_context does not record in
-     * g_main.ctx, so restoring from there leaves a fiber's bounds in
-     * force and bind.js's stackRestore aborts. */
+    /* Fix up the way back, for g_main only: it runs on the module stack,
+     * which emscripten_fiber_init_from_current_context does not record in
+     * g_main.ctx, so restoring from there leaves a fiber's bounds in force and
+     * bind.js's stackRestore aborts. */
     if (prev == &g_main)
         emscripten_stack_set_limits(g_main_stack_base, g_main_stack_limit);
     else
         emscripten_stack_set_limits(prev->ctx.stack_base, prev->ctx.stack_limit);
-    /* Control is back on prev, so prev's unwind has just finished and
-     * its asyncify stack pointer is where the unwind stopped. */
+    /* prev's unwind has just finished; its asyncify stack pointer is where
+     * the unwind stopped. */
     pf_check_asyncify_stack(prev);
 #endif
 }
 
-/* Entry point for every worker fiber. Never returns: once a fiber's
- * start_routine finishes there is nothing left to return to, so it just
- * parks itself by looping on the scheduler forever. state == PF_DONE keeps
- * the scheduler from ever selecting it again. This looks like a bug at a
- * glance; it is not. */
+/* Entry point for every worker fiber. Never returns: a finished fiber has
+ * nothing to return to, so it loops on the scheduler forever. state ==
+ * PF_DONE keeps the scheduler from selecting it again. */
 static void pfiber_trampoline(void *arg)
 {
     pfiber_t *f = (pfiber_t *)arg;
@@ -720,14 +676,9 @@ static void pfiber_trampoline(void *arg)
     g_current = next;
     pfiber_enter_next(NULL, next);
 #else
-    /* Never returns: a fiber that has finished has nothing to return to.
-     * PF_DONE keeps the scheduler from selecting it again, so this loop only
-     * runs while this fiber is still the current one, and the next pass hands
-     * control to whoever is runnable.
-     *
-     * A fiber that is never joined and never detached leaks its two stacks
-     * until the next pfiber_reset(), which frees every table entry. That
-     * bounds the leak to one exec(), and ffmpeg_sched joins all of its tasks. */
+    /* A fiber never joined or detached leaks its two stacks until the next
+     * pfiber_reset() frees every table entry. That bounds the leak to one
+     * exec(), and ffmpeg_sched joins all of its tasks. */
     for (;;)
         pfiber_reschedule();
 #endif
@@ -792,9 +743,8 @@ int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attr,
 #endif
     f->state = PF_RUNNABLE;
 
-    /* Do not swap to it now; the caller (fftools sets up all its threads up
-     * front, then immediately blocks) will hand it a turn on its own next
-     * blocking point. */
+    /* No swap now: fftools creates all its threads up front, then blocks, and
+     * the new fiber gets a turn at that blocking point. */
     *thread = (pthread_t)(uintptr_t)f;
     return 0;
 }
@@ -851,13 +801,10 @@ int __wrap_pthread_once(pthread_once_t *once_control, void (*init_routine)(void)
 {
     pfiber_ensure_main();
 
-    /* A fiber that arrives while the initializer is still running has to wait
-     * for it, not run the routine again and not carry on either. Real
-     * pthread_once blocks, and the routines behind it (ff_h264_decode_init_vlc
-     * and friends) fill in tables of pointers that the first fiber is still
-     * writing; letting a second fiber through hands it half-built state, and
-     * with frame threaded decoding there is more than one fiber in the H.264
-     * decoder at a time.
+    /* A fiber arriving while the initializer runs must wait for it, as real
+     * pthread_once does. The routines behind it (ff_h264_decode_init_vlc and
+     * friends) fill in tables the first fiber is still writing, and with frame
+     * threaded decoding more than one fiber is in the H.264 decoder at a time.
      *
      * "Running" is this file's own marker so it cannot collide with the 0 and 1
      * a real pthread_once uses. Nothing else looks at *once_control. */
@@ -881,13 +828,13 @@ static pf_mutex_t *pf_mutex_ensure(pthread_mutex_t *mutex)
 {
     pf_mutex_t **slot = (pf_mutex_t **)(void *)mutex;
     if (!*slot || (*slot)->epoch != g_epoch) {
-        /* Free the stale block: it is small, but an application that runs
-         * ffmpeg in a loop would otherwise accumulate one per mutex per call. */
+        /* Free the stale block, or an app that runs ffmpeg in a loop
+         * accumulates one per mutex per call. */
         free(*slot);
         *slot = calloc(1, sizeof(pf_mutex_t));
         if (!*slot) {
-            /* No error to hand back: FFmpeg ignores pthread_mutex_lock's
-             * return value, and pthread_cond_wait cannot pass one on. */
+            /* No error to return: FFmpeg ignores pthread_mutex_lock's return
+             * value, and pthread_cond_wait cannot pass one on. */
             pf_report_js("pthread-fiber: out of memory for mutex state\n");
             abort();
         }
@@ -898,9 +845,8 @@ static pf_mutex_t *pf_mutex_ensure(pthread_mutex_t *mutex)
 
 int __wrap_pthread_mutex_init(pthread_mutex_t *mutex, const pthread_mutexattr_t *attr)
 {
-    /* attr (e.g. PTHREAD_MUTEX_ERRORCHECK) is ignored: not needed for this
-     * shim, and FFmpeg only relies on it when ASSERT_LEVEL is enabled, which
-     * it is not by default here. */
+    /* attr (e.g. PTHREAD_MUTEX_ERRORCHECK) is ignored: FFmpeg only relies on
+     * it when ASSERT_LEVEL is enabled, which it is not here. */
     (void)attr;
     pf_mutex_t **slot = (pf_mutex_t **)(void *)mutex;
     *slot = calloc(1, sizeof(pf_mutex_t));
@@ -922,11 +868,10 @@ int __wrap_pthread_mutex_lock(pthread_mutex_t *mutex)
     pfiber_ensure_main();
     pf_mutex_t *m = pf_mutex_ensure(mutex);
     if (m->owner == g_current) {
-        /* A non-recursive lock taken twice by the same fiber can never be
-         * satisfied: the wait below would block on a lock this fiber holds,
-         * and no other fiber can release it. av_log() holds a static mutex,
-         * so this is where a re-entrant log call would otherwise hang the
-         * core with nothing to show for it. */
+        /* A non-recursive lock taken twice by one fiber can never be
+         * satisfied: no other fiber can release it. av_log() holds a static
+         * mutex, so a re-entrant log call would otherwise hang the core
+         * silently. */
         char msg[256];
         snprintf(msg, sizeof(msg),
                  "pthread-fiber: fiber %d locked a mutex it already holds "
@@ -942,12 +887,10 @@ int __wrap_pthread_mutex_lock(pthread_mutex_t *mutex)
         pfiber_reschedule();
         g_current->wait_on = NULL;
         pf_unblock(g_current);
-        /* This loop hides a hang from the stall reports: a fiber that comes back
-         * here over and over looks like it is making progress, and every pass
-         * counts as a switch, so the switch-rate report does not fire. A
-         * mutex held by a fiber that will never release it looks exactly like a
-         * busy pipeline from inside the scheduler. Count the passes so that
-         * case is visible. */
+        /* This loop hides a hang from the stall reports: every pass counts as
+         * a switch, so a mutex held by a fiber that never releases it looks
+         * like a busy pipeline and the switch-rate report does not fire. Count
+         * the passes to make that case visible. */
         if (++g_mutex_spins % 1000000 == 0) {
             char msg[256];
             snprintf(msg, sizeof(msg),
@@ -968,8 +911,8 @@ int __wrap_pthread_mutex_trylock(pthread_mutex_t *mutex)
 {
     pfiber_ensure_main();
     pf_mutex_t *m = pf_mutex_ensure(mutex);
-    /* Non-recursive: FFmpeg does not rely on relocking here. A re-lock by
-     * the current owner behaves like any other contended lock (EBUSY). */
+    /* Non-recursive: a re-lock by the owner returns EBUSY like any contended
+     * lock. FFmpeg does not rely on relocking. */
     if (m->owner != NULL)
         return EBUSY;
     m->owner = g_current;

@@ -7,21 +7,19 @@ ARG EXTRA_LDFLAGS
 ARG FFMPEG_ST
 ARG FFMPEG_MT
 ENV INSTALL_DIR=/opt
-# Both cores build the same FFmpeg release now: n9.1's fftools has needed
-# real threads (the fftools scheduler) since n6.0, and the st core gets them
-# via src/pthread-fiber, a cooperative pthread shim on Emscripten fibers,
-# since it has no SharedArrayBuffer for real ones. See "FFmpeg upgrade plan"
-# in AGENTS.md. Kept as two variables, both n9.1, only so a future version
-# bump can stage st and mt separately again if needed.
+# Both cores build n9.1. Its fftools has needed real threads (the fftools
+# scheduler) since n6.0. The st core gets them from src/pthread-fiber, a
+# cooperative pthread shim on Emscripten fibers, because it has no
+# SharedArrayBuffer. See docs/internals/cores.md. Two variables so a version
+# bump can move st and mt separately.
 ENV FFMPEG_VERSION_ST=n9.1
 ENV FFMPEG_VERSION_MT=n9.1
 ENV FFMPEG_COMMIT_ST=74e4393595cf2b5857f0da925c4e0dd74ea306e5
 ENV FFMPEG_COMMIT_MT=74e4393595cf2b5857f0da925c4e0dd74ea306e5
-# Clang in current emsdk releases defaults several legacy-C88/C89 patterns
-# (implicit function declarations, mismatched function pointer types, and
-# int/pointer conversions) to hard errors. Some of the bundled third-party
-# libraries still rely on that older, looser C dialect in a few places, so
-# demote those checks back to warnings rather than patching every call site.
+# Clang in current emsdk releases makes several legacy C patterns (implicit
+# function declarations, mismatched function pointer types, int/pointer
+# conversions) hard errors. Some bundled libraries still use them, so demote
+# the checks to warnings instead of patching every call site.
 ENV CFLAGS="-I$INSTALL_DIR/include -Wno-error=implicit-function-declaration -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion $CFLAGS $EXTRA_CFLAGS"
 ENV CXXFLAGS="$CFLAGS"
 ENV LDFLAGS="-L$INSTALL_DIR/lib $LDFLAGS $CFLAGS $EXTRA_LDFLAGS"
@@ -162,8 +160,7 @@ RUN bash -x /src/build.sh
 # Build harfbuzz
 # Pinned to 8.5.0, the last release before harfbuzz dropped its autotools
 # build (9.0.0 is meson-only). Jumping further needs build/harfbuzz.sh
-# rewritten around meson + an emscripten cross file; left for a follow-up
-# so this PR stays focused on the toolchain/library version bump.
+# rewritten around meson + an emscripten cross file.
 FROM emsdk-base AS harfbuzz-builder
 ENV HARFBUZZ_BRANCH=8.5.0
 ENV HARFBUZZ_COMMIT=30485ee8c3d43c553afb9d78b9924cb71c8d2f19
@@ -204,7 +201,7 @@ RUN bash -x /src/build.sh
 # Base ffmpeg image with dependencies and source code populated.
 FROM emsdk-base AS ffmpeg-base
 # Pick the FFmpeg release per FFMPEG_MT (see the FFMPEG_VERSION_ST/MT comment
-# above), then apply the fftools patches, now needed by both cores.
+# above), then apply the fftools patches to both cores.
 # build/patches/n9 makes fftools work as a wasm runtime instead of a process:
 # renaming main()/duplicate ffprobe symbols, routing exit()/exit codes
 # through Module.ret instead of tearing down the runtime, progress and

@@ -10,14 +10,13 @@ import UploadIcon from "@mui/icons-material/Upload";
 
 # Playground
 
-Playground allows you to try ffmpeg.wasm without any installation and
-development!
+The playground lets you try ffmpeg.wasm without installing anything.
 
 :::tip Quick Start
 
-1. Wait for assets (about {Math.round(coreSizes.core["ffmpeg-core.wasm"] / 1e6)} MB) downloading.
-2. Press <ThemedButton>Load Sample Files</ThemedButton> to download & add sample files.
-3. Press <ThemedButton variant="contained">Run</ThemedButton> to convert an AVI file to MP4 file.
+1. Wait for the assets (about {Math.round(coreSizes.core["ffmpeg-core.wasm"] / 1e6)} MB) to download.
+2. Press <ThemedButton>Load Sample Files</ThemedButton> to download and add sample files.
+3. Press <ThemedButton variant="contained">Run</ThemedButton> to convert an AVI file to an MP4 file.
 4. Download output files.
 
 :::
@@ -35,17 +34,16 @@ development!
 Demo Video: [https://youtu.be/F01B0fV20QA](https://youtu.be/F01B0fV20QA)
 :::
 
-## How to Use :rocket:
+## How to use
 
-> It is recommended to read [Overview](/docs/overview) first to learn
-ffmpeg.wasm fundamentals.
+> Read [Overview](/docs/overview) first to learn the fundamentals.
 
-A typical flow to use ffmpeg.wasm is:
+A typical flow:
 
-#### Download and load JavaScript & WebAssembly assets
+#### Download and load JavaScript and WebAssembly assets
 
-The assets are downloaded automatically when you enter the Playground. You can
-choose to use multithreading version instead by click on the switch:
+The assets download automatically when you open the playground. Use the switch
+to load the multithread core instead:
 
 <MuiThemeProvider>
   <BrowserOnly>
@@ -56,10 +54,10 @@ choose to use multithreading version instead by click on the switch:
   </BrowserOnly>
 </MuiThemeProvider>
 
-#### Load files to in-memory File System
+#### Load files into the in-memory File System
 
-When ffmpeg.wasm is loaded and ready, you can upload files to its in-memory File
-System to make sure these files can be consumed by the ffmpeg.wasm APIs:
+When ffmpeg.wasm is loaded, upload files to its in-memory File System so the
+ffmpeg.wasm APIs can read them:
 
 <div style={{ maxWidth: 260 }}>
   <MuiThemeProvider>
@@ -94,13 +92,13 @@ System to make sure these files can be consumed by the ffmpeg.wasm APIs:
 - <ThemedIconButton size="small"><RefreshIcon fontSize="small"
     /></ThemedIconButton>: Refresh File System.
 
-> Press <ThemedButton>Load Sample Files</ThemedButton> to load a set of samples
+> Press <ThemedButton>Load Sample Files</ThemedButton> to load a set of sample
 files.
 
-#### Run a command 
+#### Run a command
 
-With files are ready in the File System, you can update arguments in the Editor
-and hit <ThemedButton variant="contained">Run</ThemedButton> afterward:
+With the files in the File System, edit the arguments in the Editor and press
+<ThemedButton variant="contained">Run</ThemedButton>:
 
 <div style={{ maxWidth: 480 }}>
   <MuiThemeProvider>
@@ -119,5 +117,4 @@ and hit <ThemedButton variant="contained">Run</ThemedButton> afterward:
 
 #### Download output files
 
-Lastly you can download your files using File System panel and check the result.
-:tada:
+Download the output files from the File System panel.

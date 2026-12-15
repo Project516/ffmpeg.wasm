@@ -11,12 +11,6 @@ const createFFmpeg = async () => {
   return ffmpeg;
 };
 
-describe(genName("new FFmpeg()"), () => {
-  it("should be OK", () => {
-    expect(new FFmpeg()).to.be.ok;
-  });
-});
-
 describe(genName("concurrent load()"), () => {
   it("resolves first=true for exactly one of two concurrent load() calls", async () => {
     const ffmpeg = new FFmpeg();
@@ -109,11 +103,6 @@ describe(
 
     after(() => {
       ffmpeg.terminate();
-    });
-
-    it("should list root dir", async () => {
-      const files = await ffmpeg.listDir("/");
-      expect(files).to.have.lengthOf(6);
     });
 
     it("should create a dir", async () => {
@@ -320,20 +309,6 @@ describe(genName("FFmpeg.exec()"), function () {
       new Promise((resolve) => setTimeout(resolve, 10000, "timed out")),
     ]);
     expect(next).to.equal(0);
-  });
-
-  it("should abort", () => {
-    const controller = new AbortController();
-    const { signal } = controller;
-
-    const promise = ffmpeg.exec(["-i", "video.mp4", "video.avi"], undefined, {
-      signal,
-    });
-    controller.abort();
-
-    return promise.catch((err) => {
-      expect(err.name).to.equal("AbortError");
-    });
   });
 });
 

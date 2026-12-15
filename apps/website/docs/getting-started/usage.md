@@ -5,7 +5,7 @@ import coreSizes from "@site/src/data/core-sizes.json";
 Learn the basics of using ffmpeg.wasm.
 
 :::note
-It is recommended to read [Overview](/docs/overview) first.
+Read [Overview](/docs/overview) first.
 :::
 
 The examples download ffmpeg-core when you press the load button. The
@@ -212,9 +212,8 @@ function() {
 ## Transcode video with progress (experimental)
 
 :::danger
-`progress` is an experimental feature and might not work for many cases
-(ex. concat video files, convert image files, ...). Please use with caution.
-`progress` stays between 0 and 1, and stays 0 for an input with no known
+`progress` is experimental and might not work for some commands, such as
+concatenating video files or converting image files. `progress` stays between 0 and 1, and stays 0 for an input with no known
 duration until the command ends.
 :::
 
@@ -477,11 +476,11 @@ a `File`.
 ## Abort exec() with signal
 
 Aborting rejects the promise with an `AbortError`. Where `SharedArrayBuffer`
-is available (a cross-origin isolated page, or Node.js) it also stops the
+is available, on a cross-origin isolated page or in Node.js, it also stops the
 running `exec()` command, the way `timeout` does, so the worker is free for the
 next call. The command's own exit code is `1`, but the promise has already
-rejected, so you do not see it. Without `SharedArrayBuffer` (such as the
-single-thread core on a page that is not cross-origin isolated) the command
+rejected, so you do not see it. Without `SharedArrayBuffer`, such as the
+single-thread core on a page that is not cross-origin isolated, the command
 keeps running in the worker, and later calls wait for it to finish. `ffprobe()`
 accepts a signal but, like its `timeout`, does not stop a running command.
 
@@ -495,11 +494,11 @@ await running.catch((e) => e.name); // "AbortError"
 ## Recover from a core crash
 
 If the core traps (a wasm `RuntimeError`) during a call, that call rejects
-with the error, every pending call rejects, and the instance is unloaded:
+with the error, every pending call rejects, and the instance is unloaded.
 `ffmpeg.loaded` is `false` and later calls reject with a "not loaded" error.
 The core's memory may be corrupt after a trap, so call `load()` to start a
 new one. An `abort()` inside FFmpeg during `exec()` or `ffprobe()` is not
-treated as a trap: the call resolves with a nonzero exit code and the core
+treated as a trap. The call resolves with a nonzero exit code and the core
 stays loaded.
 
 ```ts
@@ -581,7 +580,7 @@ copies it instead.
 Calling `load()` on an already loaded `FFmpeg` keeps the loaded core and
 resolves `false`. Call `terminate()` first to load a different core.
 
-A `file:` URL input needs Node.js 20.16 or later under Node.js.
+A `file:` URL input needs a current Node.js.
 
 `extractFrames()` writes `png`, `jpg` or `webp` images. `webp` needs a core
 built with libwebp, which the default core has.
@@ -601,15 +600,14 @@ The Asyncify single-thread core, `@project516/ffmpeg-wasm-core`, switches
 between FFmpeg's threads with Asyncify, which rewrites the wasm code. The JSPI core does the same job with
 [JavaScript Promise Integration](https://github.com/WebAssembly/js-promise-integration),
 a feature of the browser and Node.js. It runs the same FFmpeg and the same
-`src/pthread-fiber` scheduler, so it needs no `SharedArrayBuffer`. Its wasm
+thread scheduler, so it needs no `SharedArrayBuffer`. Its wasm
 file is about {Math.round((1 - coreSizes["core-jspi"]["ffmpeg-core.wasm"] / coreSizes.core["ffmpeg-core.wasm"]) * 100)}% smaller than the Asyncify core's
 ({(coreSizes["core-jspi"]["ffmpeg-core.wasm"] / 1e6).toFixed(1)} MB against {(coreSizes.core["ffmpeg-core.wasm"] / 1e6).toFixed(1)} MB, before compression), and the CI
 benchmark cases ran faster and used less memory.
 
-It needs a runtime with JSPI: Chrome 137 or later, Firefox 153 or later,
-Safari 27 or later, or Node.js 24 or later (tested on 24.21.0, and an older
-24.x may need `--experimental-wasm-jspi`). On any other runtime the core
-fails to load.
+It needs a runtime with JSPI: a current Chrome, Firefox or Safari, or a
+current Node.js. An older Node.js may need `--experimental-wasm-jspi`. On any
+other runtime the core fails to load.
 
 To load it from your own copy instead of the CDN, point `coreURL` and
 `wasmURL` at it. `FFmpeg` works the same as with the other cores:
@@ -636,7 +634,7 @@ return a Promise instead of a number, so `await` them.
 - `exec()` and `ffprobe()` on the core return a Promise, and the core throws
   if you start a command while another runs. `FFmpeg` queues commands, so
   it is only a problem when you drive the core yourself.
-- Node.js 24 can hang at `process.exit()` after a command has finished, with
+- Some Node.js versions can hang at `process.exit()` after a command has finished, with
   any core. V8 can deadlock at shutdown when a background compile job is
   waiting for a garbage collection, which was about 2% of short runs on a
   busy CI runner. Let the process end on its own (`process.exitCode = 0`)
@@ -712,9 +710,8 @@ await ffmpeg.load({ coreURL });
   `require()` only works on a Node.js version with synchronous
   `require(esm)` support; on an older one it fails with `ERR_REQUIRE_ESM`.
 - `load()`'s default core resolution uses `import.meta.resolve()`, which
-  needs Node.js 20.6.0 or later (the package's `engines.node` requires
-  this). On 20.0-20.5, an unflagged `import.meta.resolve()` does not
-  exist and `load()` without a `coreURL` throws.
+  needs a current Node.js. On an older one, `load()` without a `coreURL`
+  throws.
 - `classWorkerURL` is a browser-only option. `load()` always runs the
   bundled `worker_threads` entry under Node.js and ignores it.
 - The default `coreURL` resolution relies on Node's ordinary
@@ -725,10 +722,10 @@ await ffmpeg.load({ coreURL });
   browser. Node's `import()` has no browser-style CORS/CSP restriction on
   what it loads, so treat `coreURL` like any other application-controlled
   path passed to `import()`, not like untrusted user input.
-- `coreURL` cannot be a `blob:` URL under Node.js (Node's ESM loader
-  cannot `import()` one, unlike `fetch()`); pass a `file://` path or
+- `coreURL` cannot be a `blob:` URL under Node.js, because Node's ESM loader
+  cannot `import()` one, unlike `fetch()`. Pass a `file://` path or
   package specifier instead. `toBlobURL()` still works for `wasmURL`.
 - `fetchFile()` reads any path it is given, including one that resolves
-  outside the current working directory (e.g. `../secret.txt`), the same
+  outside the current working directory, such as `../secret.txt`, the same
   as `fs.readFile()` does. It does not sandbox to the working directory;
   do not pass it a path built from untrusted input.

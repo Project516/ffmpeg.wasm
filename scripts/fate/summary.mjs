@@ -11,9 +11,8 @@ function main() {
     throw new Error("usage: summary.mjs <results.json> [more.json ...]");
   }
 
-  // A matrix leg can fail before run.mjs ever writes its results file (e.g.
-  // fetch-defs or the sample rsync step); report that leg as missing rather
-  // than letting readFileSync throw and lose the other leg's results too.
+  // A leg can fail before run.mjs writes its file (fetch-defs, rsync); report
+  // it missing so the other legs still render.
   const reports = [];
   const lines = ["## FATE results", "", "| core | tag | subset | pass | fail | skip | total |", "| --- | --- | --- | --- | --- | --- | --- |"];
   for (const path of paths) {

@@ -49,17 +49,16 @@ rest.
 
 ## Which core
 
-| core | needs | wasm size, uncompressed | H.264 to VP9, 1 sec clip | peak memory |
-| --- | --- | --- | --- | --- |
-| `core-jspi` (default with JSPI) | JSPI: Chrome 137+, Firefox 153+, Safari 27+ | 32.9 MB | 260 ms | 173 MB |
-| `core` (Asyncify fallback) | nothing | 40.4 MB | 320 ms | 215 MB |
-| `core-mt` | `SharedArrayBuffer` (COOP and COEP headers) | 33.3 MB | 770 ms | 644 MB |
+| core | needs | compared with `core` |
+| --- | --- | --- |
+| `core-jspi` (default with JSPI) | a current Chrome, Firefox, Safari or Node.js | smaller wasm, faster, less memory |
+| `core` (Asyncify fallback) | nothing | |
+| `core-mt` | `SharedArrayBuffer` (COOP and COEP headers) | slower and more memory on short jobs, faster on long re-encodes |
 
-Times and memory are medians from one CI benchmark run in Node.js, not a
-browser. On a long re-encode the multithread core wins: 10 seconds of 720p VP8
-to MP4 takes 17.6 sec on `core-mt` and 41.2 sec on `core-jspi`. See
-[benchmark results](https://project516.dev/ffmpeg.wasm/docs/results) and
-[performance](https://project516.dev/ffmpeg.wasm/docs/performance).
+The measured sizes, times and memory for each release are on
+[benchmark results](https://project516.dev/ffmpeg.wasm/docs/results). See
+[performance](https://project516.dev/ffmpeg.wasm/docs/performance) for which
+core to pick.
 
 ## Install
 
@@ -81,11 +80,14 @@ The packages are drop-in replacements for `@ffmpeg/ffmpeg`, `@ffmpeg/util`, `@ff
 ## Documentation
 
 - [Introduction](https://project516.dev/ffmpeg.wasm/docs/overview)
-- [Getting
-    Started](https://project516.dev/ffmpeg.wasm/docs/getting-started/installation)
+- [Getting started](https://project516.dev/ffmpeg.wasm/docs/getting-started/installation)
 - [API](https://project516.dev/ffmpeg.wasm/docs/api/ffmpeg/)
 - [FAQ](https://project516.dev/ffmpeg.wasm/docs/faq)
-- [Contribution](https://project516.dev/ffmpeg.wasm/docs/contribution/core)
+- [Build your own core](https://project516.dev/ffmpeg.wasm/docs/contribution/core)
+
+## Develop
+
+Setup, tests and how to send a change are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -1,9 +1,8 @@
 # Core presets
 
 A preset decides which FFmpeg components and external libraries a core build
-includes. The published `@project516/ffmpeg-wasm-core` and `-core-mt`
-packages are built with `full`. The smaller presets are for people who build
-their own core and want a smaller download.
+includes. The published core packages are built with `full`. The smaller
+presets are for people who build their own core and want a smaller download.
 
 | preset | contents |
 | --- | --- |
@@ -14,24 +13,15 @@ their own core and want a smaller download.
 The preset files are `build/presets/<name>.env`. Each sets `FFMPEG_FLAGS`
 (configure flags), `FFMPEG_LIBS` (libraries to link) and, optionally,
 `FFMPEG_LINK_FLAGS` (extra emcc link flags). A preset is a plain list, so
-copy one to start your own.
+copy one to start your own; see
+[Build your own core](/docs/contribution/core).
 
 ## Size
 
-Measured in CI at FFmpeg n9.1, from `dist/umd`. Gzip is level 9. The last
-column adds the gzipped `ffmpeg-core.js`.
-
-| preset | core | wasm (MB) | wasm gzip (MB) | wasm and js gzip (MB) |
-| --- | --- | --- | --- | --- |
-| `full` | single-thread | 40.37 | 13.62 | 13.65 |
-| `full` | multi-thread | 33.25 | 11.35 | 11.38 |
-| `web` | single-thread | 15.70 | 5.13 | 5.16 |
-| `web` | multi-thread | 13.27 | 4.35 | 4.38 |
-| `decode` | single-thread | 25.85 | 9.22 | 9.25 |
-| `decode` | multi-thread | 20.93 | 7.73 | 7.76 |
-
-Each `build-preset` job in the CI workflow prints its row in the job summary,
-so a change that moves these numbers shows up in a pull request.
+`web` is less than half the size of `full`, and `decode` about two thirds.
+The multithread core is smaller than the single-thread core with the
+same preset. Each `build-preset` job in the CI workflow prints the exact sizes
+in its job summary, so a change that moves them shows up in a pull request.
 
 ## Build one
 
@@ -47,8 +37,7 @@ is as slow as a full one. Later builds reuse the cached library layers.
 
 CI builds `web` and `decode` for both cores, checks that each core has the
 codecs its preset lists and none that it leaves out, and runs a short decode
-and encode, plus an AV1 decode
-(`scripts/preset-check.mjs`).
+and encode, plus an AV1 decode.
 
 A smaller core fails on a command that needs a component it left out, for
 example `Unknown encoder 'libx265'` or `Unrecognized option` for a missing

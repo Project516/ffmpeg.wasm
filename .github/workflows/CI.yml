@@ -61,10 +61,10 @@ jobs:
           BEFORE: ${{ github.event.before }}
           INPUT_SUBSET: ${{ inputs.subset }}
           # The wrapper, its tests and their tooling.
-          JS_PATHS: '^(packages/(ffmpeg|util|types)/|tests/|testdata/|scripts/(check-doc-versions|copy-license|emit-dist-package-json|serve|test-browser|update-core-sizes)\.mjs$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|eslint\.config\.mjs$|\.nvmrc$)'
+          JS_PATHS: '^(packages/(ffmpeg|util|types)/|tests/|scripts/(check-doc-versions|copy-license|emit-dist-package-json|serve|test-browser|update-core-sizes)\.mjs$|package\.json$|pnpm-(lock|workspace)\.yaml$|tsconfig\.json$|eslint\.config\.mjs$|\.nvmrc$)'
           FATE_PATHS: '^(scripts/(fate|bench|baseline)/|baseline/|tests/test-helper-browser\.js$)'
           # Only the js job, which always runs, checks these.
-          DOCS_PATHS: '^(apps/|LICENSES/|\.github/(ISSUE_TEMPLATE/|SECURITY\.md$|dependabot\.yml$|workflows/(release|website)\.yml$)|[^/]+\.md$|LICENSE$|NOTICE$|\.gitignore$)'
+          DOCS_PATHS: '^(apps/|docs/|LICENSES/|scripts/lint\.mjs$|\.github/(ISSUE_TEMPLATE/|SECURITY\.md$|pull_request_template\.md$|dependabot\.yml$|workflows/(release|website)\.yml$)|[^/]+\.md$|LICENSE$|NOTICE$|\.gitignore$)'
         run: |
           core=true js=true fate=true
           base=
@@ -630,8 +630,7 @@ jobs:
 
   # Fails when a FATE test that passed in baseline/fate.json now fails, or a
   # benchmark metric is far above baseline/bench.json. Not a required check.
-  # To refresh the baseline, see "Updating the baseline" in
-  # apps/website/docs/fate-and-benchmarks.md.
+  # To refresh the baseline, see docs/operations/fate-baseline.md.
   baseline-check:
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -58,10 +58,7 @@ type EventListenerMethod = {
  */
 export class FFmpeg {
   #worker: Worker | null = null;
-  /**
-   * #resolves and #rejects tracks Promise resolves and rejects to
-   * be called when we receive message from web worker.
-   */
+  // Settle callbacks by message id.
   #resolves: Callbacks = {};
   #rejects: Callbacks = {};
 
@@ -70,9 +67,6 @@ export class FFmpeg {
 
   public loaded = false;
 
-  /**
-   * register worker message event handlers.
-   */
   #registerHandlers = () => {
     if (this.#worker) {
       this.#worker.onmessage = ({
@@ -128,10 +122,8 @@ export class FFmpeg {
         this.#worker?.terminate();
         this.#worker = null;
         this.loaded = false;
-        // event.message is empty for a script that failed to load (the
-        // network-error/404 case ERROR_WORKER already describes) but has
-        // the real detail when the worker parsed and threw, so surface it
-        // when present instead of only the generic message.
+        // message is empty when the script failed to load (ERROR_WORKER covers
+        // that) but has the real detail when the worker threw.
         const detail = event?.message;
         const error = detail ?
           new Error(`${ERROR_WORKER.message}: ${detail}`) :
@@ -143,9 +135,6 @@ export class FFmpeg {
     }
   };
 
-  /**
-   * Generic function to send messages to web worker.
-   */
   #send = (
     { type, data }: Message,
     trans: Transferable[] = [],
@@ -162,8 +151,7 @@ export class FFmpeg {
       const onAbort = () => {
         reject(new DOMException(`Message # ${id} was aborted`, "AbortError"));
       };
-      // Drop the abort listener once the message settles, so it does not
-      // stay attached for the lifetime of a long-lived signal.
+      // Drop the abort listener on settle so a long-lived signal does not keep it.
       this.#resolves[id] = (data) => {
         signal?.removeEventListener("abort", onAbort);
         resolve(data);
@@ -374,7 +362,6 @@ export class FFmpeg {
 
   #terminate = (error: Error): void => {
     const ids = Object.keys(this.#rejects);
-    // rejects all incomplete Promises.
     for (const id of ids) {
       this.#rejects[id](error);
       delete this.#rejects[id];

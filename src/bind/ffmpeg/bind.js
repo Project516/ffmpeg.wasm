@@ -40,17 +40,15 @@ Module["progress"] = () => {};
 
 /*
  * Emscripten calls Module.onAbort synchronously, before throwing the
- * exception that unwinds the call. av_log (which feeds Module.logger)
- * would otherwise be the only way to see why abort() was called (e.g. a
- * failed av_assert0), but logger is a no-op unless a caller sets one, so a
- * silent abort deep inside a call is otherwise invisible. This always goes
- * to console.error, independent of Module.logger.
+ * exception that unwinds the call. Module.logger (fed by av_log) is a no-op
+ * unless a caller sets one, so without this the reason for an abort (e.g. a
+ * failed av_assert0) is invisible. Always goes to console.error.
  */
 Module["onAbort"] = (what) => {
   try {
     console.error("[ffmpeg.wasm] onAbort:", what);
   } catch {
-    // best effort; never let a diagnostic hook itself throw
+    // a diagnostic hook must not throw
   }
 };
 
@@ -96,22 +94,20 @@ function freeArgs(argc, argvPtr) {
 
 /**
  * ffmpeg and ffprobe finish by calling exit(), which Emscripten implements by
- * throwing. That exception unwinds the JavaScript frames, but nothing
- * unwinds the WebAssembly stack, so the stack pointer is left wherever the C
- * code happened to leave it and every call permanently consumes a little
- * more of the stack. Saving it before the call and restoring it in a
- * `finally` is what Emscripten's own invoke_* helpers do for exactly this
- * situation (ffmpegwasm/ffmpeg.wasm#943).
+ * throwing. That unwinds the JavaScript frames but not the WebAssembly stack,
+ * so the stack pointer stays wherever the C code left it and every call
+ * permanently consumes a little more stack. Saving it before the call and
+ * restoring it in a `finally` is what Emscripten's own invoke_* helpers do
+ * (ffmpegwasm/ffmpeg.wasm#943).
  *
- * The argv strings and the argv pointer array built by stringsToPtr() are a
- * second, independent leak: nothing ever freed them, so repeated exec()/
- * ffprobe() calls slowly exhaust the heap on top of the stack leak above.
+ * The argv strings and pointer array built by stringsToPtr() are a second,
+ * independent leak: repeated exec()/ffprobe() calls exhaust the heap unless
+ * they are freed.
  *
- * Everything that can fail is inside the try, so the stack is always put back.
- * stringsToPtr() allocates and can throw on an out-of-memory heap, and the
- * st core's pfiber_begin_call() can abort; either one outside the try skips the
- * stackRestore() and leaves the stack pointer wherever the failure landed, so
- * every later call starts from a corrupted stack.
+ * Everything that can fail is inside the try so the stack is always put back.
+ * stringsToPtr() can throw on an out-of-memory heap and the st core's
+ * pfiber_begin_call() can abort; outside the try either one skips
+ * stackRestore() and every later call starts from a corrupted stack.
  */
 function runCommand(fn, args) {
   if (running) throw new Error("ffmpeg-core runs one command at a time");
@@ -130,10 +126,9 @@ function runCommand(fn, args) {
   let call;
   try {
     argvPtr = stringsToPtr(args);
-    // Only the st core has this, see src/pthread-fiber. The stackSave()/
-    // stackRestore() pair above moves the stack pointer it captures per call,
-    // so without this the second exec() in a process runs on a context left
-    // over from the first and never returns.
+    // st core only, see src/pthread-fiber. stackSave()/stackRestore() above
+    // moves the captured stack pointer per call, so without this the second
+    // exec() runs on a context left over from the first and never returns.
     Module["_pfiber_begin_call"]?.();
     call = Module[fn](argc, argvPtr);
   } catch (e) {
@@ -223,17 +218,13 @@ function reset() {
  * locations (e.g. a Blob URL for the JS, a CDN URL for the wasm), Emscripten
  * has no way to know the custom wasm URL on its own.
  *
- * The hack here is leveraging mainScriptUrlOrBlob by adding wasmURL in
- * base64 format as a hash fragment. ex:
+ * The workaround passes wasmURL through mainScriptUrlOrBlob, as a base64 hash
+ * fragment. ex:
  *
  *   http://example.com/ffmpeg-core.js#{btoa(JSON.stringify({"wasmURL": "..."}))}
  *
- * Thus, we can successfully extract the custom URL using _locateFile.
- *
- * The multi-threaded core used to need the same trick for a companion
- * ffmpeg-core.worker.js, spawned by ffmpeg-core.js to run pthreads. emsdk
- * >= 3.1.68 folds that worker into the main core script, so there is no
- * separate worker.js file to locate anymore.
+ * _locateFile extracts the custom URL. emsdk >= 3.1.68 folds the pthread
+ * worker into the core script, so there is no separate worker.js to locate.
  */
 function _locateFile(path, prefix) {
   const mainScriptUrlOrBlob = Module["mainScriptUrlOrBlob"];
@@ -245,8 +236,6 @@ function _locateFile(path, prefix) {
   return prefix + path;
 }
 
-Module["stringToPtr"] = stringToPtr;
-Module["stringsToPtr"] = stringsToPtr;
 Module["print"] = print;
 Module["printErr"] = printErr;
 Module["locateFile"] = _locateFile;

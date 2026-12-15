@@ -6,7 +6,7 @@ import TabItem from '@theme/TabItem';
 :::note
 ffmpeg.wasm supports running in the browser and in Node.js, see
 [Usage](/docs/getting-started/usage#nodejs) and [FAQ](/docs/faq) for more
-details
+details.
 :::
 
 ## Package managers
@@ -38,12 +38,12 @@ yarn add @project516/ffmpeg-wasm @project516/ffmpeg-wasm-util
 </Tabs>
 
 :::info
-As `@project516/ffmpeg-wasm` spawns a web worker, you cannot import `@project516/ffmpeg-wasm` from CDN like
-jsdelivr. It is recommended to download it and host it on your server most of the time.
+`@project516/ffmpeg-wasm` spawns a web worker, so you cannot import it from a CDN such as
+jsdelivr. Download it and host it on your server.
 :::
 
 :::note
-In the browser, `load()` fetches the core from a CDN by default, so `@project516/ffmpeg-wasm-core` does not need to be installed. In Node.js there is no CDN default: install `@project516/ffmpeg-wasm-core` (or `@project516/ffmpeg-wasm-core-mt` for the multithread core) yourself, or pass `coreURL` to `load()`. See [Usage](/docs/getting-started/usage#nodejs).
+In the browser, `load()` fetches the core from a CDN by default, so `@project516/ffmpeg-wasm-core` does not need to be installed. In Node.js there is no CDN default. Install `@project516/ffmpeg-wasm-core` (or `@project516/ffmpeg-wasm-core-mt` for the multithread core) yourself, or pass `coreURL` to `load()`. See [Usage](/docs/getting-started/usage#nodejs).
 :::
 
 :::note

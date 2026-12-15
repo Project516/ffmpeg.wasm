@@ -1,8 +1,6 @@
-// Node.js worker_threads entry point. node.mts points its Worker adapter
-// at this file instead of the browser's worker.js. worker.ts is part of
-// webpack's bundled browser worker chunk (see node.mts's header comment
-// on why that chunk is fragile to touch), so the message dispatch below
-// is kept as its own copy instead of importing from worker.ts.
+// Node.js worker_threads entry point, run by node.mts's Worker adapter instead
+// of the browser's worker.js. worker.ts belongs to webpack's browser worker
+// chunk (see node.mts), so the message dispatch below is a separate copy.
 import { parentPort } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 import type { FFmpegCoreJspiModule, FFmpegCoreModule, FFmpegCoreModuleFactory } from "@project516/ffmpeg-wasm-types";
@@ -49,9 +47,8 @@ let ffmpeg: FFmpegCoreModule | FFmpegCoreJspiModule;
 // Set while a load() is in flight or done; see load().
 let loading: Promise<void> | null = null;
 
-// The cores resolve relative to the consuming project's own node_modules, not
-// this package, so a bare specifier is correct here. The JSPI core is faster,
-// so it wins when it is installed and the runtime has JSPI.
+// Cores resolve from the consuming project's node_modules, not this package.
+// The JSPI core is faster, so it wins when installed and the runtime has JSPI.
 const defaultCoreURL = (): string => {
   if (supportsJSPI()) {
     try {
@@ -63,10 +60,8 @@ const defaultCoreURL = (): string => {
   try {
     return import.meta.resolve("@project516/ffmpeg-wasm-core");
   } catch (e) {
-    // Unlike the browser, where @project516/ffmpeg-wasm-core loads from a
-    // CDN by default, a Node.js consumer has to install it themselves (it
-    // is not a dependency of this package). Surface that instead of the
-    // raw ERR_MODULE_NOT_FOUND.
+    // Unlike the browser, there is no CDN default and the core is not a
+    // dependency of this package. Replace the raw ERR_MODULE_NOT_FOUND.
     throw new Error(
       "load() needs @project516/ffmpeg-wasm-core installed to resolve " +
         "the default coreURL under Node.js. Run `pnpm add " +
@@ -101,21 +96,14 @@ const doLoad = async ({
     : coreURL.replace(/\.js$/, ".wasm");
 
   if (coreURL.startsWith("blob:")) {
-    // Node's ESM loader cannot import() a blob: URL (unlike fetch(), which
-    // does accept one), so a coreURL built with toBlobURL() would fail
-    // here with a confusing error. util/src/index.ts's toBlobURL() itself
-    // stays Node-agnostic, since it works for a browser caller and for
-    // wasmURL either way; this is the one place a blob: coreURL actually
-    // cannot work.
+    // Node's ESM loader cannot import() a blob: URL, so a coreURL from
+    // toBlobURL() would fail with a confusing error.
     throw new Error(
       "coreURL cannot be a blob: URL under Node.js; pass the core's real " +
         "file:// path or package specifier instead."
     );
   }
 
-  // This file is never reachable from index.js's import graph, so no
-  // bundler magic comment is needed here the way util/src/index.ts needs
-  // one for its shared, browser-reachable fs import.
   const mod = (await import(coreURL)) as {
     default?: FFmpegCoreModuleFactory;
   };
@@ -346,9 +334,7 @@ const handleMessage = async ({ id, type, data }: FFMessage): Promise<void> => {
     });
     return;
   }
-  // Uint8Array.buffer is typed ArrayBufferLike (it would also cover a
-  // SharedArrayBuffer-backed view), but the FS reads that produce `result`
-  // here always allocate a plain ArrayBuffer.
+  // `.buffer` is typed ArrayBufferLike, but FS reads allocate a plain ArrayBuffer.
   const transferList = result instanceof Uint8Array ?
     [result.buffer as ArrayBuffer] :
     [];
@@ -356,10 +342,8 @@ const handleMessage = async ({ id, type, data }: FFMessage): Promise<void> => {
 };
 
 parentPort.on("message", (message: FFMessage) => {
-  // handleMessage() catches everything it can (including a failed core
-  // load) and replies with an ERROR message, but a postMessage() call
-  // itself throwing (e.g. a closed port) would otherwise be an unhandled
-  // rejection.
+  // handleMessage() replies with an ERROR message for its own failures. This
+  // covers postMessage() itself throwing (for example a closed port).
   handleMessage(message).catch((e: unknown) => {
     console.error("ffmpeg.wasm worker failed to report a message:", e);
   });
