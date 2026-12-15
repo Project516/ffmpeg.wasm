@@ -20,7 +20,7 @@ These examples show ffmpeg.wasm with several frameworks.
       <ExampleCard
         img="/img/react-vite.png"
         title="React + Vite"
-        desc="React with Vite (multithread version)"
+        desc="React with Vite"
         url="https://github.com/Project516/ffmpeg.wasm/tree/master/apps/react-vite-app"
       />
     </Grid>
@@ -28,7 +28,7 @@ These examples show ffmpeg.wasm with several frameworks.
       <ExampleCard
         img="/img/vue-vite.png"
         title="Vue + Vite"
-        desc="Vue with Vite (multithread version)"
+        desc="Vue with Vite"
         url="https://github.com/Project516/ffmpeg.wasm/tree/master/apps/vue-vite-app"
       />
     </Grid>
@@ -36,7 +36,7 @@ These examples show ffmpeg.wasm with several frameworks.
       <ExampleCard
         img="/img/angular.png"
         title="Angular"
-        desc="Angular (single thread version)"
+        desc="Angular"
         url="https://github.com/Project516/ffmpeg.wasm/tree/master/apps/angular-app"
       />
     </Grid>
@@ -44,7 +44,7 @@ These examples show ffmpeg.wasm with several frameworks.
       <ExampleCard
         img="/img/nextjs.png"
         title="Next.js"
-        desc="Next.js (single thread version)"
+        desc="Next.js"
         url="https://github.com/Project516/ffmpeg.wasm/tree/master/apps/nextjs-app"
       />
     </Grid>
@@ -52,7 +52,7 @@ These examples show ffmpeg.wasm with several frameworks.
       <ExampleCard
         img="/img/sveltekit-vite.png"
         title="SvelteKit + Vite"
-        desc="SvelteKit with Vite (multithread version)"
+        desc="SvelteKit with Vite"
         url="https://github.com/Project516/ffmpeg.wasm/tree/master/apps/sveltekit-app"
       />
     </Grid>
@@ -60,7 +60,7 @@ These examples show ffmpeg.wasm with several frameworks.
       <ExampleCard
         img="/img/solidstart-vite.png"
         title="SolidStart + Vite"
-        desc="SolidStart with Vite (multithread version)"
+        desc="SolidStart with Vite"
         url="https://github.com/Project516/ffmpeg.wasm/tree/master/apps/solidstart-app"
       />
     </Grid>

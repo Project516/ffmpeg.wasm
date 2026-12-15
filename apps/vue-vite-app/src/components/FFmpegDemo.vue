@@ -7,11 +7,10 @@
 
 <script lang="ts">
 import { FFmpeg } from '@project516/ffmpeg-wasm'
-import type { LogEvent } from '@project516/ffmpeg-wasm/dist/esm/types'
-import { fetchFile, toBlobURL } from '@project516/ffmpeg-wasm-util'
+import type { LogEvent } from '@project516/ffmpeg-wasm'
+import { fetchFile } from '@project516/ffmpeg-wasm-util'
 import { defineComponent, ref } from 'vue'
 
-const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.13.1/dist/esm'
 const videoURL = 'https://raw.githubusercontent.com/ffmpegwasm/testdata/master/video-15s.avi'
 
 export default defineComponent({
@@ -26,11 +25,7 @@ export default defineComponent({
       ffmpeg.on('log', ({ message: msg }: LogEvent) => {
         message.value = msg
       })
-      await ffmpeg.load({
-        coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-        wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-        workerURL: await toBlobURL(`${baseURL}/ffmpeg-core.worker.js`, 'text/javascript')
-      })
+      await ffmpeg.load()
       message.value = 'Start transcoding'
       await ffmpeg.writeFile('test.avi', await fetchFile(videoURL))
       await ffmpeg.exec(['-i', 'test.avi', 'test.mp4'])

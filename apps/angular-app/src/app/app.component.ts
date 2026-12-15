@@ -2,9 +2,8 @@ import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterOutlet } from '@angular/router';
 import { FFmpeg } from '@project516/ffmpeg-wasm';
-import { fetchFile, toBlobURL } from '@project516/ffmpeg-wasm-util';
+import { fetchFile } from '@project516/ffmpeg-wasm-util';
 
-const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.13.1/dist/esm';
 
 @Component({
   selector: 'app-root',
@@ -26,11 +25,6 @@ export class AppComponent {
       // Angular does not bundle workers from node_modules; angular.json copies
       // the library's to /ffmpeg.
       classWorkerURL: new URL('ffmpeg/worker.js', document.baseURI).href,
-      coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-      wasmURL: await toBlobURL(
-        `${baseURL}/ffmpeg-core.wasm`,
-        'application/wasm',
-      ),
     });
     this.loaded = true;
   }

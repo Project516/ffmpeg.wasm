@@ -1,6 +1,6 @@
 # Angular example
 
-ffmpeg.wasm in an Angular app, using the single-thread core.
+ffmpeg.wasm in an Angular app.
 
 ```bash
 $ pnpm install

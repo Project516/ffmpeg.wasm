@@ -1,8 +1,7 @@
 import { FFmpeg } from '@project516/ffmpeg-wasm';
-import { fetchFile, toBlobURL } from '@project516/ffmpeg-wasm-util';
+import { fetchFile } from '@project516/ffmpeg-wasm-util';
 import { createSignal, Show } from 'solid-js';
 
-const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.13.1/dist/esm';
 const videoURL =
   'https://raw.githubusercontent.com/ffmpegwasm/testdata/master/video-15s.avi';
 
@@ -19,20 +18,7 @@ export default function Home() {
     ffmpeg.on('log', ({ message }) => {
       if (messageRef) messageRef.innerHTML = message;
     });
-    // toBlobURL is used to bypass CORS issue, urls with the same
-    // domain can be used directly.
-
-    await ffmpeg.load({
-      coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-      wasmURL: await toBlobURL(
-        `${baseURL}/ffmpeg-core.wasm`,
-        'application/wasm'
-      ),
-      workerURL: await toBlobURL(
-        `${baseURL}/ffmpeg-core.worker.js`,
-        'text/javascript'
-      ),
-    });
+    await ffmpeg.load();
     setLoaded(true);
     setIsLoading(false);
   };

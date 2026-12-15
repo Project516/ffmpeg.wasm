@@ -1,6 +1,6 @@
 import { useState, useRef } from "react";
 import { FFmpeg } from "@project516/ffmpeg-wasm";
-import { toBlobURL, fetchFile } from "@project516/ffmpeg-wasm-util";
+import { fetchFile } from "@project516/ffmpeg-wasm-util";
 
 function App() {
   const [loaded, setLoaded] = useState(false);
@@ -9,24 +9,11 @@ function App() {
   const messageRef = useRef<HTMLParagraphElement | null>(null);
 
   const load = async () => {
-    const baseURL = "https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.13.1/dist/esm";
     const ffmpeg = ffmpegRef.current;
     ffmpeg.on("log", ({ message }) => {
       if (messageRef.current) messageRef.current.innerHTML = message;
     });
-    // toBlobURL is used to bypass CORS issue, urls with the same
-    // domain can be used directly.
-    await ffmpeg.load({
-      coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, "text/javascript"),
-      wasmURL: await toBlobURL(
-        `${baseURL}/ffmpeg-core.wasm`,
-        "application/wasm"
-      ),
-      workerURL: await toBlobURL(
-        `${baseURL}/ffmpeg-core.worker.js`,
-        "text/javascript"
-      ),
-    });
+    await ffmpeg.load();
     setLoaded(true);
   };
 

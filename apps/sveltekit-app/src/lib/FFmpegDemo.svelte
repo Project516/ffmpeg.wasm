@@ -1,12 +1,11 @@
 <script lang="ts">
 	import { FFmpeg } from '@project516/ffmpeg-wasm';
 	// @ts-ignore
-	import type { LogEvent } from '@project516/ffmpeg-wasm/dist/esm/types';
-	import { fetchFile, toBlobURL } from '@project516/ffmpeg-wasm-util';
+	import type { LogEvent } from '@project516/ffmpeg-wasm';
+	import { fetchFile } from '@project516/ffmpeg-wasm-util';
 
 	let videoEl: HTMLVideoElement;
 
-	const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.13.1/dist/esm';
 	const videoURL = 'https://raw.githubusercontent.com/ffmpegwasm/testdata/master/video-15s.avi';
 
 	let message = 'Click Start to Transcode';
@@ -18,11 +17,7 @@
 			message = msg;
 			console.log(message);
 		});
-		await ffmpeg.load({
-			coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-			wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-			workerURL: await toBlobURL(`${baseURL}/ffmpeg-core.worker.js`, 'text/javascript')
-		});
+		await ffmpeg.load();
 		message = 'Start transcoding';
 		await ffmpeg.writeFile('test.avi', await fetchFile(videoURL));
 		await ffmpeg.exec(['-i', 'test.avi', 'test.mp4']);
@@ -30,7 +25,7 @@
 		const data = await ffmpeg.readFile('test.mp4');
 		console.log('done');
 		videoEl.src = URL.createObjectURL(
-			new Blob([(data as Uint8Array).buffer], { type: 'video/mp4' })
+			new Blob([new Uint8Array(data as Uint8Array)], { type: 'video/mp4' })
 		);
 	}
 </script>

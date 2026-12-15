@@ -89,6 +89,13 @@ cross-origin isolated. Serve the page with the headers
 for details.
 :::
 
+:::caution
+Under Vite and other bundlers that use the ESM build, serve the `core-mt`
+files from your page's own origin and pass that URL as `coreURL`. The ESM
+multithread core starts its threads from its own URL, which a `blob:` URL
+cannot resolve, and a page cannot start workers from another origin.
+:::
+
 ```jsx live
 // import { FFmpeg } from '@project516/ffmpeg-wasm';
 // import { fetchFile, toBlobURL } from '@project516/ffmpeg-wasm-util';
