@@ -39,43 +39,67 @@ export default function HeroDemo(): React.JSX.Element {
   const jspiMB = Math.round(coreSizes["core-jspi"]["ffmpeg-core.wasm"] / 1e6);
   const asyncifyMB = Math.round(coreSizes.core["ffmpeg-core.wasm"] / 1e6);
 
-  useEffect(() => () => ffmpeg.current?.terminate(), []);
+  const disposed = useRef(false);
+  useEffect(
+    () => () => {
+      disposed.current = true;
+      ffmpeg.current?.terminate();
+    },
+    []
+  );
   useEffect(() => () => result && URL.revokeObjectURL(result.url), [result]);
 
   // The library and the core load on the first click, not with the homepage.
   const loadFFmpeg = async (): Promise<FFmpeg> => {
-    if (ffmpeg.current) return ffmpeg.current;
+    // A core crash terminates the worker and clears `loaded`.
+    if (ffmpeg.current?.loaded) return ffmpeg.current;
+    ffmpeg.current?.terminate();
     const [{ FFmpeg }, { toBlobURL }] = await Promise.all([
       import("@project516/ffmpeg-wasm"),
       import("@project516/ffmpeg-wasm-util"),
     ]);
+    if (disposed.current) throw new Error("unmounted");
     const instance = new FFmpeg();
+    // Set now so an unmount during loading terminates this worker.
+    ffmpeg.current = instance;
     const load = async (url: string, wasmBytes: number) => {
       const coreURL = await toBlobURL(url, "text/javascript");
-      const wasmURL = await toBlobURL(
-        url.replace(/\.js$/, ".wasm"),
-        "application/wasm",
-        true,
-        ({ received }) => setPercent(Math.min(1, received / wasmBytes))
-      );
-      await instance.load({ coreURL, wasmURL });
+      let wasmURL = "";
+      try {
+        wasmURL = await toBlobURL(
+          url.replace(/\.js$/, ".wasm"),
+          "application/wasm",
+          true,
+          ({ received }) => setPercent(Math.min(1, received / wasmBytes))
+        );
+        if (disposed.current) throw new Error("unmounted");
+        await instance.load({ coreURL, wasmURL });
+      } finally {
+        // The single-thread cores have read both files once load() settles.
+        URL.revokeObjectURL(coreURL);
+        if (wasmURL) URL.revokeObjectURL(wasmURL);
+      }
     };
-    const asyncify = () =>
-      load(CORE_URL, coreSizes.core["ffmpeg-core.wasm"]).then(() =>
-        setCore("Asyncify")
-      );
-    if (supportsJSPI()) {
-      // Same fallback as the library's default load().
-      await load(CORE_JSPI_URL, coreSizes["core-jspi"]["ffmpeg-core.wasm"])
-        .then(() => setCore("JSPI"))
-        .catch(() => {
+    try {
+      if (supportsJSPI()) {
+        try {
+          await load(CORE_JSPI_URL, coreSizes["core-jspi"]["ffmpeg-core.wasm"]);
+          setCore("JSPI");
+        } catch (e) {
+          if (disposed.current) throw e;
+          // Same fallback as the library's default load().
           instance.terminate();
-          return asyncify();
-        });
-    } else {
-      await asyncify();
+          await load(CORE_URL, coreSizes.core["ffmpeg-core.wasm"]);
+          setCore("Asyncify");
+        }
+      } else {
+        await load(CORE_URL, coreSizes.core["ffmpeg-core.wasm"]);
+        setCore("Asyncify");
+      }
+    } catch (e) {
+      instance.terminate();
+      throw e;
     }
-    ffmpeg.current = instance;
     return instance;
   };
 
@@ -194,9 +218,9 @@ export default function HeroDemo(): React.JSX.Element {
         )}
         <label
           className={clsx(styles.drop, dragging && styles.dragging, busy && styles.disabled)}
-          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragOver={(e) => { e.preventDefault(); if (!busy) setDragging(true); }}
           onDragLeave={() => setDragging(false)}
-          onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files); }}
+          onDrop={(e) => { e.preventDefault(); setDragging(false); if (!busy) pickFile(e.dataTransfer.files); }}
         >
           <input
             type="file"

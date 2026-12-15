@@ -134,10 +134,15 @@
   outline-offset: 2px;
 }
 
+/* Still receives drops so it can cancel them while a conversion runs. */
 .disabled {
   opacity: 0.6;
   cursor: default;
-  pointer-events: none;
+}
+
+.disabled:hover {
+  border-color: var(--ifm-color-emphasis-400);
+  background: none;
 }
 
 .progress {
