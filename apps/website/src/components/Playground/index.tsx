@@ -5,7 +5,7 @@ import Stack from "@mui/material/Stack";
 import MuiThemeProvider from "@site/src/components/common/MuiThemeProvider";
 import CoreDownloader from "./CoreDownloader";
 import Workspace from "./Workspace";
-import { CORE_URL, CORE_MT_URL } from "./const";
+import { CORE_URL, CORE_JSPI_URL, CORE_MT_URL, supportsJSPI } from "./const";
 import CoreSwitcher from "./CoreSwitcher";
 
 enum State {
@@ -29,25 +29,25 @@ export default function Playground() {
       setReceived(_received);
       setTotal(_total);
     };
-    const coreURL = await toBlobURL(
-      mt ? CORE_MT_URL : CORE_URL,
-      "text/javascript",
-      true,
-      setProgress
-    );
-    const wasmURL = await toBlobURL(
-      mt
-        ? CORE_MT_URL.replace(/.js$/g, ".wasm")
-        : CORE_URL.replace(/.js$/g, ".wasm"),
-      "application/wasm",
-      true,
-      setProgress
-    );
-    ffmpeg.current.terminate();
-    await ffmpeg.current.load({
-      coreURL,
-      wasmURL,
-    });
+    const loadCore = async (url: string) => {
+      const coreURL = await toBlobURL(url, "text/javascript", true, setProgress);
+      const wasmURL = await toBlobURL(
+        url.replace(/.js$/g, ".wasm"),
+        "application/wasm",
+        true,
+        setProgress
+      );
+      ffmpeg.current.terminate();
+      await ffmpeg.current.load({ coreURL, wasmURL });
+    };
+    if (mt) {
+      await loadCore(CORE_MT_URL);
+    } else if (supportsJSPI()) {
+      // Same fallback as the library's default load().
+      await loadCore(CORE_JSPI_URL).catch(() => loadCore(CORE_URL));
+    } else {
+      await loadCore(CORE_URL);
+    }
     setState(State.LOADED);
   };
 

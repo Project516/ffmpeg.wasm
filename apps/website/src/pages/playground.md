@@ -14,7 +14,7 @@ The playground lets you try ffmpeg.wasm without installing anything.
 
 :::tip Quick Start
 
-1. Wait for the assets (about {Math.round(coreSizes.core["ffmpeg-core.wasm"] / 1e6)} MB) to download.
+1. Wait for the assets (about {Math.round(coreSizes["core-jspi"]["ffmpeg-core.wasm"] / 1e6)} MB, or {Math.round(coreSizes.core["ffmpeg-core.wasm"] / 1e6)} MB in a browser without JSPI) to download.
 2. Press <ThemedButton>Load Sample Files</ThemedButton> to download and add sample files.
 3. Press <ThemedButton variant="contained">Run</ThemedButton> to convert an AVI file to an MP4 file.
 4. Download output files.
