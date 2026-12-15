@@ -37,6 +37,7 @@ export default function Playground() {
     const loadCore = async (url: string) => {
       const coreURL = await toBlobURL(url, "text/javascript", true, setProgress);
       let wasmURL = "";
+      let started = false;
       try {
         wasmURL = await toBlobURL(
           url.replace(/.js$/g, ".wasm"),
@@ -46,8 +47,11 @@ export default function Playground() {
         );
         if (!current()) throw new Error("superseded by a newer load");
         ffmpeg.current.terminate();
+        started = true;
         await ffmpeg.current.load({ coreURL, wasmURL });
       } catch (e) {
+        // A newer load owns the worker once this one is superseded.
+        if (started && current()) ffmpeg.current.terminate();
         URL.revokeObjectURL(coreURL);
         if (wasmURL) URL.revokeObjectURL(wasmURL);
         throw e;
