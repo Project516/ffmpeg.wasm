@@ -40,13 +40,14 @@ export default function HeroDemo(): React.JSX.Element {
   const asyncifyMB = Math.round(coreSizes.core["ffmpeg-core.wasm"] / 1e6);
 
   const disposed = useRef(false);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Reset for a Strict Mode remount in development.
+    disposed.current = false;
+    return () => {
       disposed.current = true;
       ffmpeg.current?.terminate();
-    },
-    []
-  );
+    };
+  }, []);
   useEffect(() => () => result && URL.revokeObjectURL(result.url), [result]);
 
   // The library and the core load on the first click, not with the homepage.
@@ -182,9 +183,11 @@ export default function HeroDemo(): React.JSX.Element {
     if (file) void convert(file);
   };
 
+  const shownPercent = Math.round(percent * 100);
+  // No percentages here: screen readers announce every change.
   const statusText =
-    status === "loading" ? `Downloading FFmpeg ${Math.round(percent * 100)}%`
-    : status === "converting" ? `Converting ${Math.round(percent * 100)}%`
+    status === "loading" ? "Downloading FFmpeg"
+    : status === "converting" ? "Converting"
     : status === "error" ? error
     : status === "done" ? "Done. Nothing was uploaded."
     : `Runs in this tab. The first run downloads a ${jspiMB} MB core, or ${asyncifyMB} MB without JSPI.`;
@@ -231,7 +234,7 @@ export default function HeroDemo(): React.JSX.Element {
             onClick={() => void convert()}
             disabled={busy}
           >
-            {busy ? "Converting" : "Convert to MP4"}
+            {status === "loading" ? "Loading" : busy ? "Converting" : "Convert to MP4"}
           </button>
         )}
         <label
@@ -251,12 +254,20 @@ export default function HeroDemo(): React.JSX.Element {
       </div>
 
       {busy && (
-        <div className={styles.progress} aria-hidden="true">
-          <i style={{ width: `${Math.round(percent * 100)}%` }} />
+        <div
+          className={styles.progress}
+          role="progressbar"
+          aria-label={statusText}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={shownPercent}
+        >
+          <i style={{ width: `${shownPercent}%` }} />
         </div>
       )}
-      <p className={clsx(styles.note, status === "error" && styles.error)} aria-live="polite">
-        {statusText}
+      <p className={clsx(styles.note, status === "error" && styles.error)}>
+        <span aria-live="polite">{statusText}</span>
+        {busy && ` ${shownPercent}%`}
       </p>
       <p className={styles.credit}>
         {(!result || usedSample) && "Big Buck Bunny © Blender Foundation, CC BY 3.0. "}
