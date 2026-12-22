@@ -34,6 +34,28 @@ const EXPECT = {
     absent: ["libx264", "libx265", "libmp3lame", "libvpx-vp9", "libopus"],
     encodes: [],
   },
+  audio: {
+    encoders: ["aac", "libopus", "libmp3lame", "libvorbis", "flac", "wrapped_avframe"],
+    decoders: ["aac", "mp3", "opus", "vorbis", "flac", "alac", "mjpeg", "png"],
+    av1: false,
+    absent: ["libx264", "libx265", "libvpx-vp9", "libwebp", "libdav1d"],
+    absentEncoders: ["png", "mjpeg"],
+    encodes: [
+      ["-vn", "-c:a", "libmp3lame", "out.mp3"],
+      ["-vn", "-c:a", "libopus", "out.opus"],
+      ["-vn", "-c:a", "libvorbis", "out.ogg"],
+      ["-vn", "-c:a", "aac", "out.m4a"],
+      ["-vn", "-c:a", "flac", "out.flac"],
+    ],
+  },
+  "audio-mux": {
+    encoders: [],
+    decoders: ["aac", "mp3", "opus", "vorbis", "flac", "alac", "mjpeg", "png"],
+    av1: false,
+    absent: ["libx264", "libx265", "libvpx-vp9", "libwebp", "libdav1d", "libmp3lame", "libopus"],
+    absentEncoders: ["png", "mjpeg", "aac", "flac", "libvorbis"],
+    encodes: [],
+  },
 };
 
 function parseArgs(argv) {
@@ -79,9 +101,14 @@ async function main() {
   console.log(sizeRow(corePath, preset));
 
   const expect = EXPECT[preset];
+  const audioOnly = preset === "audio" || preset === "audio-mux";
   const core = await require(resolve(corePath))();
-  const { VIDEO_1S_MP4 } = require(join(repoRoot, "tests", "test-helper-browser.js"));
-  core.FS.writeFile("video.mp4", Buffer.from(VIDEO_1S_MP4, "base64"));
+  if (audioOnly) {
+    core.FS.writeFile("audio.mp3", readFileSync(join(repoRoot, "tests", "fixtures", "audio.mp3")));
+  } else {
+    const { VIDEO_1S_MP4 } = require(join(repoRoot, "tests", "test-helper-browser.js"));
+    core.FS.writeFile("video.mp4", Buffer.from(VIDEO_1S_MP4, "base64"));
+  }
 
   const problems = [];
   const encoders = names(core, "-encoders");
@@ -89,6 +116,7 @@ async function main() {
   for (const n of expect.encoders) if (!encoders.has(n)) problems.push(`missing encoder ${n}`);
   for (const n of expect.decoders) if (!decoders.has(n)) problems.push(`missing decoder ${n}`);
   for (const n of expect.absent) if (encoders.has(n) || decoders.has(n)) problems.push(`${n} should not be in this preset`);
+  for (const n of expect.absentEncoders || []) if (encoders.has(n)) problems.push(`${n} encoder should not be in this preset`);
 
   const run = (...args) => {
     core.reset();
@@ -96,14 +124,21 @@ async function main() {
     core.setProgress(() => {});
     return core.exec(...args);
   };
-  if (run("-i", "video.mp4", "-f", "null", "-") !== 0) problems.push("decode to null failed");
-  if (run("-i", "video.mp4", "-frames:v", "1", "frame.png") !== 0) problems.push("png encode failed");
-  if (expect.av1) {
-    core.FS.writeFile("av1.webm", readFileSync(join(repoRoot, "tests", "fixtures", "av1.webm")));
-    if (run("-i", "av1.webm", "-f", "null", "-") !== 0) problems.push("av1 decode failed");
+  if (audioOnly) {
+    // Cover art is a video stream: audio decodes it through wrapped_avframe.
+    // audio-mux has no encoders, so it can only streamcopy.
+    const nullArgs = preset === "audio" ? [] : ["-c", "copy"];
+    if (run("-i", "audio.mp3", ...nullArgs, "-f", "null", "-") !== 0) problems.push("decode to null failed");
+  } else {
+    if (run("-i", "video.mp4", "-f", "null", "-") !== 0) problems.push("decode to null failed");
+    if (run("-i", "video.mp4", "-frames:v", "1", "frame.png") !== 0) problems.push("png encode failed");
+    if (expect.av1) {
+      core.FS.writeFile("av1.webm", readFileSync(join(repoRoot, "tests", "fixtures", "av1.webm")));
+      if (run("-i", "av1.webm", "-f", "null", "-") !== 0) problems.push("av1 decode failed");
+    }
   }
   for (const args of expect.encodes) {
-    if (run("-i", "video.mp4", ...args) !== 0) problems.push(`encode failed: ${args.join(" ")}`);
+    if (run("-i", audioOnly ? "audio.mp3" : "video.mp4", ...args) !== 0) problems.push(`encode failed: ${args.join(" ")}`);
   }
 
   for (const p of problems) console.error(`::error::${preset}: ${p}`);

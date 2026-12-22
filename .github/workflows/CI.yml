@@ -228,7 +228,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [decode, web]
+        preset: [decode, web, audio, audio-mux]
         core: [st, mt]
     steps:
       - name: Checkout Source Code
