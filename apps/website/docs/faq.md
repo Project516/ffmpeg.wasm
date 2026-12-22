@@ -29,6 +29,7 @@ Ways to speed things up:
 - Pick a faster preset: `-preset ultrafast` for x264, `-deadline realtime`
   for VP9.
 - Remux with `-c copy` when you do not need to re-encode.
+- For thumbnails, pass `keyframesOnly: true` to `extractFrames()`.
 - Mount large inputs with `WORKERFS` instead of copying them in with
   `writeFile()`.
 - Build a smaller core with a [preset](/docs/presets) if you only need a few

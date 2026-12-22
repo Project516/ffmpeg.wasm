@@ -338,6 +338,20 @@ describe("[helpers] extractFrames()", () => {
     expect(args).to.include("-an");
   });
 
+  it("drops all but keyframes before the decoder on request", async () => {
+    const { args } = await run({ keyframesOnly: true, start: 3 });
+    const input = args.indexOf("-i");
+    expect(args.slice(0, input)).to.deep.equal(["-ss", "3", "-bsf:v", "noise=drop=not(key)"]);
+    expect(args[args.indexOf("-fps_mode") + 1]).to.equal("passthrough");
+    expect(args.indexOf("-fps_mode")).to.be.greaterThan(input);
+  });
+
+  it("decodes every frame by default", async () => {
+    const { args } = await run({ fps: 1 });
+    expect(args).not.to.include.members(["-bsf:v"]);
+    expect(args).not.to.include.members(["-fps_mode"]);
+  });
+
   it("sets a quality for jpg", async () => {
     const { args } = await run({ format: "jpg" });
     expect(outputOf(args)).to.match(/\.jpg$/);

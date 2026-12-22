@@ -592,6 +592,24 @@ A `file:` URL input needs a current Node.js.
 `extractFrames()` writes `png`, `jpg` or `webp` images. `webp` needs a core
 built with libwebp, which the default core has.
 
+For a thumbnail strip, `keyframesOnly: true` decodes only keyframes, which is
+much faster because the other frames are never decoded:
+
+```js
+const thumbnails = await extractFrames(ffmpeg, file, {
+  keyframesOnly: true,
+  width: 160,
+});
+```
+
+- How far apart the images are depends on how the video was encoded, often
+  several seconds.
+- With `fps`, the images are evenly spaced instead. A keyframe repeats when
+  keyframes are further apart than `1 / fps`, and the list ends near the last
+  keyframe.
+- With `start`, the first image is the first keyframe at or after it, so the
+  list is empty when there is none.
+
 ## JSPI core
 
 :::note
