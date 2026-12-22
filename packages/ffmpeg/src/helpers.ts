@@ -327,6 +327,9 @@ export const extractFrames = async (
   if (filters.length) after.push("-vf", filters.join(","));
   if (options.count) after.push("-frames:v", String(Math.floor(options.count)));
   if (format === "jpg") after.push("-q:v", "2");
+  // The encoder's defaults spend most of the time in zlib for files about one
+  // percent smaller.
+  if (format === "png") after.push("-pred", "up", "-compression_level", "3");
 
   return withJob(ffmpeg, input, options, ({ dir, inputPath, signal, timeout }) =>
     withLogTail(ffmpeg, async (tail) => {
