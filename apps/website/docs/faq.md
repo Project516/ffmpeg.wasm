@@ -14,10 +14,11 @@ upgrade.
 
 ### Why is ffmpeg.wasm so slow compared to native ffmpeg?
 
-The core is built with `--disable-asm`, so FFmpeg and its libraries run
-plain C code instead of the hand-written assembly and SIMD that native builds
-use. Encoding is several times slower than native. Decoding
-and remuxing are closer. See [Performance](/docs/performance) and
+Native builds use hand-written assembly for each processor, which cannot be
+compiled to WebAssembly. The cores use WebAssembly SIMD where the libraries
+have code for it, and plain C elsewhere. WebAssembly SIMD also handles less
+data per instruction than a desktop processor's. Encoding is several times
+slower than native. Decoding and remuxing are closer. See [Performance](/docs/performance) and
 [FATE and benchmarks](/docs/fate-and-benchmarks) for measurements.
 
 Ways to speed things up:
@@ -28,10 +29,14 @@ Ways to speed things up:
   more threads than the pool has fails instead of hanging.
 - Pick a faster preset: `-preset ultrafast` for x264, `-deadline realtime`
   for VP9.
-- Remux with `-c copy` when you do not need to re-encode.
-- For thumbnails, pass `keyframesOnly: true` to `extractFrames()`.
-- Mount large inputs with `WORKERFS` instead of copying them in with
-  `writeFile()`.
+- Do not encode again when only the container changes. Use `-c copy`, or
+  `copyStreams: true` with `transcode()`. Two seconds of 720p video took 54 ms
+  to copy and 19.7 seconds to encode in the same test.
+- For thumbnails, pass `keyframesOnly: true` to `extractFrames()`. Thirty
+  images from a 5 minute video took 0.4 seconds instead of 28.
+- Mount a large input with `WORKERFS` when the command reads only part of it,
+  such as a probe or a short clip. When it reads the whole file, `writeFile()`
+  is faster and mounting saves memory.
 - Build a smaller core with a [preset](/docs/presets) if you only need a few
   codecs, which also shortens load time.
 

@@ -5,9 +5,26 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `transcode({ copyStreams: true })` copies the streams that no other option changes instead of encoding them again, and falls back to encoding when the output container cannot hold them.
+- `extractFrames({ keyframesOnly: true })` decodes only keyframes, which makes thumbnails much faster. The `web` preset includes the `noise` bitstream filter for it.
+
 ### Changed
 
-- `writeFile()` no longer copies the data inside the worker, so it takes the same time for any file size and needs half the memory.
+- x264, libvpx and FFmpeg use SIMD, with the same output as before. H.264 encoding is about 2 times faster, VP9 encoding about 3 times, VP8 encoding and decoding about 1.8 times, and VP9 decoding about 1.5 times. Decoding and scaling together are about 1.4 times faster. 10-bit H.264 encoding does not change.
+- AV1 decoding uses SIMD for 8-bit video and is 1.4 to 4 times faster, depending on the clip.
+- libwebp, libopus and x265 use SIMD. Lossy WebP encoding is about 1.4 to 1.8 times faster, x265 about 1.3 times and libopus about 1.1 times. libopus output is no longer bit-identical to earlier releases.
+- In the browser, `probe()`, and `extractFrames()` with `count` or `duration`, read only the parts of a `File` or `Blob` they need instead of copying it into memory.
+- `writeFile()` no longer copies the data inside the worker, so it is faster for large files and needs half the memory.
+- Writing a large output file is faster. Copying the streams of a 200 MB file into a new container takes about half the time.
+- `extractFrames()` encodes PNG frames about three times faster. The files are about 1 percent larger.
+- The cores are about 2 to 3 percent larger to download.
+
+### Fixed
+
+- `NOTICE` lists dav1d.
+- The single-thread and JSPI cores no longer log `pthread-fiber: stalled` while a fast command is making progress. These reports now need `-loglevel debug`.
 
 ## 0.20.0
 
