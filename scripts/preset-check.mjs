@@ -46,6 +46,8 @@ const EXPECT = {
       ["-vn", "-c:a", "libvorbis", "out.ogg"],
       ["-vn", "-c:a", "aac", "out.m4a"],
       ["-vn", "-c:a", "flac", "out.flac"],
+      ["-an", "-c:v", "copy", "cover.jpg"],
+      ["-f", "md5", "out.md5"],
     ],
   },
   "audio-mux": {
@@ -54,7 +56,10 @@ const EXPECT = {
     av1: false,
     absent: ["libx264", "libx265", "libvpx-vp9", "libwebp", "libdav1d", "libmp3lame", "libopus"],
     absentEncoders: ["png", "mjpeg", "aac", "flac", "libvorbis"],
-    encodes: [],
+    encodes: [
+      ["-c", "copy", "out.mp3"],
+      ["-an", "-c:v", "copy", "cover.jpg"],
+    ],
   },
 };
 
@@ -125,7 +130,8 @@ async function main() {
     return core.exec(...args);
   };
   if (audioOnly) {
-    // Cover art is a video stream: audio decodes it through wrapped_avframe.
+    // Cover art is a video stream: audio decodes it through wrapped_avframe,
+    // and the fixture's EXIF orientation makes it insert transpose.
     // audio-mux has no encoders, so it can only streamcopy.
     const nullArgs = preset === "audio" ? [] : ["-c", "copy"];
     if (run("-i", "audio.mp3", ...nullArgs, "-f", "null", "-") !== 0) problems.push("decode to null failed");
