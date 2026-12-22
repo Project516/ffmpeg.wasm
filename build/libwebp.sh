@@ -20,6 +20,13 @@ CM_FLAGS=(
   -DWEBP_BUILD_EXTRAS=OFF
 )
 
+# Backports of upstream 453a18c4 and 53394835. v1.6.0 compiles no SSE2 under
+# Emscripten, and looks for a macro emcc no longer defines, so no SIMD runs.
+sed -i 's/AND ${I_SIMD} GREATER_EQUAL 2)/AND ${I_SIMD} GREATER_EQUAL 3)/' cmake/cpu.cmake
+grep -q 'AND ${I_SIMD} GREATER_EQUAL 3)' cmake/cpu.cmake
+sed -i 's/defined(EMSCRIPTEN)/defined(__EMSCRIPTEN__)/' src/dsp/cpu.c
+grep -q 'defined(__EMSCRIPTEN__)' src/dsp/cpu.c
+
 mkdir -p build
 cd build
 emmake cmake .. -DCMAKE_C_FLAGS="$CXXFLAGS" ${CM_FLAGS[@]}

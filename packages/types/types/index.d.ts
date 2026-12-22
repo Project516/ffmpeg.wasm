@@ -285,6 +285,14 @@ export interface TranscodeOptions extends HelperOptions {
   noVideo?: boolean;
   /** Drop the audio stream. */
   noAudio?: boolean;
+  /**
+   * Copy each stream that no other option changes instead of encoding it
+   * again. This is far faster and loses no quality. If the output container
+   * cannot hold the copied streams, everything is encoded as usual. With
+   * `start`, copied video begins at the keyframe before that time. Defaults to
+   * `false`.
+   */
+  copyStreams?: boolean;
   /** Extra ffmpeg output options, placed before the output file. */
   args?: string[];
   onProgress?: (event: Progress) => void;
@@ -300,6 +308,12 @@ export interface ExtractFramesOptions extends HelperOptions {
   format?: "png" | "jpg" | "webp";
   /** Frames per second of input to keep. Defaults to every frame. */
   fps?: number;
+  /**
+   * Decode only keyframes, which is much faster for thumbnails. Without `fps`,
+   * each keyframe is returned once. With `fps`, frames stay evenly spaced, so a
+   * keyframe repeats when keyframes are further apart than that.
+   */
+  keyframesOnly?: boolean;
   /** Stop after this many frames. */
   count?: number;
   /** Seconds to skip at the start of the input. */

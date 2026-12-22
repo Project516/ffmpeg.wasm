@@ -101,6 +101,13 @@ describe(genName("helpers"), function () {
       expect(await leftovers()).to.deep.equal([]);
     });
 
+    it("copies streams, or encodes them for a container that cannot hold them", async () => {
+      const copied = await transcode(ffmpeg, video, { format: "mkv", copyStreams: true });
+      expect(videoStream(await probe(ffmpeg, copied)).codec_name).to.equal("h264");
+      const encoded = await transcode(ffmpeg, video, { format: "webm", copyStreams: true });
+      expect(videoStream(await probe(ffmpeg, encoded)).codec_name).to.equal("vp9");
+    });
+
     it("scales, and reports progress", async () => {
       const progress = [];
       const out = await transcode(ffmpeg, new Blob([video]), {
@@ -168,6 +175,26 @@ describe(genName("helpers"), function () {
       const stream = videoStream(await probe(ffmpeg, frames[0]));
       expect(stream.width).to.equal(32);
     });
+
+    for (const [codec, args] of [
+      ["libx264", ["-sc_threshold", "0"]],
+      // VP9's decoder ignores -skip_frame.
+      ["libvpx-vp9", ["-deadline", "realtime", "-cpu-used", "8"]],
+    ]) {
+      it(`returns each ${codec} keyframe once with keyframesOnly`, async () => {
+        const input = await transcode(ffmpeg, video, {
+          format: "mkv",
+          videoCodec: codec,
+          noAudio: true,
+          args: ["-g", "5", "-keyint_min", "5", ...args],
+        });
+        const all = await extractFrames(ffmpeg, input, { width: 32 });
+        const keys = await extractFrames(ffmpeg, input, { width: 32, keyframesOnly: true });
+        expect(all.length).to.be.greaterThan(5);
+        expect(keys).to.have.lengthOf(Math.ceil(all.length / 5));
+        expect(keys[1]).to.deep.equal(all[5]);
+      });
+    }
 
     it("returns jpg frames", async () => {
       const [frame] = await extractFrames(ffmpeg, video, { format: "jpg", count: 1 });

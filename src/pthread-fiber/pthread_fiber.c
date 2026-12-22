@@ -27,6 +27,8 @@
 #include <emscripten/emscripten.h>
 #include <emscripten/stack.h>
 
+#include "libavutil/log.h"
+
 #include <pthread.h>
 #include <errno.h>
 #include <stdarg.h>
@@ -196,6 +198,11 @@ typedef struct {
 static double pf_now_ms(void);
 static int pfiber_index_of(pfiber_t *f);
 
+/* The clock as the scheduler last read it. A read is a call into JavaScript
+ * and audio switches fibers tens of thousands of times a second, so one read
+ * serves a whole pass. */
+static double g_now_ms;
+
 static pfiber_t *pfiber_at(int idx)
 {
     return idx < 0 ? &g_main : &g_table[idx];
@@ -206,7 +213,7 @@ static pfiber_t *pfiber_at(int idx)
 static void pf_block(pfiber_t *f)
 {
     f->state = PF_BLOCKED;
-    f->blocked_since_ms = pf_now_ms();
+    f->blocked_since_ms = g_now_ms;
 }
 
 static void pf_unblock(pfiber_t *f)
@@ -291,6 +298,11 @@ static void pf_report_stall(double now_ms)
  * without blocking would otherwise keep the diagnostic quiet. */
 static void pf_report_if_stalled(double now)
 {
+    /* Fast audio and slow frames look the same as a stall from here, so only
+     * someone looking for a hang gets these. */
+    if (av_log_get_level() < AV_LOG_DEBUG)
+        return;
+
     /* No switch for too long: nothing is runnable. pf_idle_wait's abort
      * catches that unless a poll is still pending, and ffmpeg_sched's main
      * fiber keeps one, polling stats_period apart for the muxers. */
@@ -454,7 +466,7 @@ static void pfiber_reset(void)
                                                 g_main.asyncify_stack_size);
 #endif
     g_current = &g_main;
-    g_last_switch_ms = pf_now_ms();
+    g_now_ms = g_last_switch_ms = pf_now_ms();
     g_switches = 0;
     g_idle_waits = 0;
     g_reported_switches = 0;
@@ -541,7 +553,8 @@ static void pf_check_asyncify_stack(pfiber_t *f)
 static pfiber_t *pfiber_pick(void)
 {
     for (;;) {
-        pf_report_if_stalled(pf_now_ms());
+        g_now_ms = pf_now_ms();
+        pf_report_if_stalled(g_now_ms);
 
         for (int i = 0; i < PFIBER_MAX; i++) {
             pfiber_t *f = &g_table[i];
@@ -567,7 +580,7 @@ static pfiber_t *pfiber_pick(void)
          */
         for (int i = -1; i < PFIBER_MAX; i++) {
             pfiber_t *f = pfiber_at(i);
-            if (f->state == PF_BLOCKED && f->has_deadline && pf_now_ms() >= f->deadline_ms) {
+            if (f->state == PF_BLOCKED && f->has_deadline && g_now_ms >= f->deadline_ms) {
                 f->wait_on = NULL;
                 f->has_deadline = 0;
                 f->woke_by_timeout = 1;
@@ -632,7 +645,7 @@ static void pfiber_reschedule(void)
         return;
 
     g_switches++;
-    g_last_switch_ms = pf_now_ms();
+    g_last_switch_ms = g_now_ms;
     pfiber_t *prev = g_current;
     g_current = next;
 #ifdef PFIBER_JSPI
@@ -672,7 +685,7 @@ static void pfiber_trampoline(void *arg)
      * task, since this stack is about to be reaped. */
     pfiber_t *next = pfiber_pick();
     g_switches++;
-    g_last_switch_ms = pf_now_ms();
+    g_last_switch_ms = g_now_ms;
     g_current = next;
     pfiber_enter_next(NULL, next);
 #else

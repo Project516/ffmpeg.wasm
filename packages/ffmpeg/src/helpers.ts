@@ -315,6 +315,16 @@ export const transcode = async (
   if (options.duration) after.push("-t", String(options.duration));
   after.push(...(options.args ?? []));
 
+  const copy: string[] = [];
+  if (options.copyStreams) {
+    if (!options.videoCodec && !options.videoBitrate && !filters.length && !options.fps) {
+      copy.push("-c:v", "copy");
+    }
+    if (!options.audioCodec && !options.audioBitrate && !options.sampleRate && !options.channels) {
+      copy.push("-c:a", "copy");
+    }
+  }
+
   return withJob(ffmpeg, input, options, ({ dir, inputPath, signal, timeout }) =>
     withLogTail(ffmpeg, async (tail) => {
       const outputPath = `${dir}/output.${format.toLowerCase()}`;
@@ -322,11 +332,19 @@ export const transcode = async (
       if (onProgress) ffmpeg.on("progress", onProgress);
       let code: number;
       try {
-        code = await ffmpeg.exec(
-          [...before, "-i", inputPath, ...after, outputPath],
-          timeout,
-          { signal }
-        );
+        const deadline = timeout && performance.now() + timeout;
+        const run = (copyArgs: string[]) =>
+          ffmpeg.exec(
+            [...before, "-i", inputPath, ...copyArgs, ...after, outputPath],
+            deadline && Math.max(1, Math.ceil(deadline - performance.now())),
+            { signal }
+          );
+        code = await run(copy);
+        // The muxer rejects a stream its container cannot hold. Encode then.
+        if (code !== 0 && copy.length && !(deadline && performance.now() >= deadline)) {
+          tail.length = 0;
+          code = await run([]);
+        }
       } finally {
         if (onProgress) ffmpeg.off("progress", onProgress);
       }
@@ -368,10 +386,21 @@ export const extractFrames = async (
   if (options.fps) filters.unshift(`fps=${options.fps}`);
   const before: string[] = options.start ? ["-ss", String(options.start)] : [];
   const after: string[] = ["-an"];
+  if (options.keyframesOnly) {
+    // Drops packets before the decoder. -skip_frame nokey would be ignored by
+    // some decoders, VP9's among them.
+    before.push("-bsf:v", "noise=drop=not(key)");
+    // Image outputs default to a constant frame rate, which would repeat each
+    // keyframe until the next one.
+    after.push("-fps_mode", "passthrough");
+  }
   if (options.duration) after.push("-t", String(options.duration));
   if (filters.length) after.push("-vf", filters.join(","));
   if (options.count) after.push("-frames:v", String(Math.floor(options.count)));
   if (format === "jpg") after.push("-q:v", "2");
+  // The encoder's defaults spend most of the time in zlib for files about one
+  // percent smaller.
+  if (format === "png") after.push("-pred", "up", "-compression_level", "3");
 
   return withJob(ffmpeg, input, options, ({ dir, inputPath, signal, timeout }) =>
     withLogTail(ffmpeg, async (tail) => {

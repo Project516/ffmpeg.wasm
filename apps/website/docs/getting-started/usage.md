@@ -579,10 +579,18 @@ const webm = await transcode(ffmpeg, file, {
   onProgress: ({ progress }) => console.log(progress),
 });
 
+// Only the container changes, so nothing is encoded again.
+const mkv = await transcode(ffmpeg, file, { format: 'mkv', copyStreams: true });
+
 // Encoded images, in order. They are held in memory, so limit long videos.
 const frames = await extractFrames(ffmpeg, file, { fps: 1, width: 320 });
 const url = URL.createObjectURL(new Blob([frames[0]], { type: 'image/png' }));
 ```
+
+`copyStreams` makes `transcode()` copy every stream that no other option
+changes, which takes a small fraction of the time and loses no quality. When
+the new container cannot hold the streams, such as H.264 in WebM, it encodes
+them as usual. A `start` time then moves back to the keyframe before it.
 
 A helper rejects with ffmpeg's last log lines when the command fails.
 Options beyond the ones shown go in `args` for `transcode()`, and every
@@ -598,6 +606,24 @@ A `file:` URL input needs a current Node.js.
 
 `extractFrames()` writes `png`, `jpg` or `webp` images. `webp` needs a core
 built with libwebp, which the default core has.
+
+For a thumbnail strip, `keyframesOnly: true` decodes only keyframes, which is
+much faster because the other frames are never decoded:
+
+```js
+const thumbnails = await extractFrames(ffmpeg, file, {
+  keyframesOnly: true,
+  width: 160,
+});
+```
+
+- How far apart the images are depends on how the video was encoded, often
+  several seconds.
+- With `fps`, the images are evenly spaced instead. A keyframe repeats when
+  keyframes are further apart than `1 / fps`, and the list ends near the last
+  keyframe.
+- With `start`, the first image is the first keyframe at or after it, so the
+  list is empty when there is none.
 
 ## JSPI core
 
