@@ -63,6 +63,10 @@ if [ -n "${FFMPEG_JSPI:-}" ]; then
   PTHREAD_FIBER_SWITCH_FLAGS=(
     -sJSPI
     -sJSPI_EXPORTS=ffmpeg,ffprobe,pfiber_enter
+    # Keeps the invoke_* wrappers around C++ exceptions from being suspending
+    # imports. One inside another, as in zimg, then fails with "trying to
+    # suspend JS frames". No thread switch can cross them either way.
+    -sASYNCIFY_IGNORE_INDIRECT
     -DPFIBER_JSPI
   )
 else
