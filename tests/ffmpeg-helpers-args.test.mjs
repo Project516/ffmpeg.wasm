@@ -353,6 +353,7 @@ describe("[helpers] extractFrames()", () => {
   it("defaults to png and builds the filter chain", async () => {
     const { args } = await run({ fps: 2, width: 320, height: 180, count: 4, start: 3, duration: 5 });
     expect(outputOf(args)).to.match(/frame-%06d\.png$/);
+    expect(args.join(" ")).to.include("-pred up -compression_level 3");
     expect(args.slice(0, 2)).to.deep.equal(["-ss", "3"]);
     expect(args[args.indexOf("-vf") + 1]).to.equal("fps=2,scale=320:180");
     expect(args[args.indexOf("-frames:v") + 1]).to.equal("4");
