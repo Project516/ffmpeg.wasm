@@ -1,0 +1,278 @@
+--- a/configure
++++ b/configure
+@@ -2956,7 +2956,7 @@
+ mipsfpu_deps="mips"
+ mipsdsp_deps="mips"
+ mipsdspr2_deps="mips"
+-msa_deps="mipsfpu"
++msa_deps_any="mipsfpu wasm"
+ 
+ simd128_deps="wasm"
+ 
+@@ -2995,9 +2995,9 @@
+ 
+ aligned_stack_if_any="aarch64 ppc x86"
+ fast_64bit_if_any="aarch64 ia64 mips64 parisc64 ppc64 riscv64 sparc64 x86_64"
+-fast_clz_if_any="aarch64 mips ppc x86"
+-fast_unaligned_if_any="aarch64 ppc x86"
+-simd_align_16_if_any="altivec neon sse"
++fast_clz_if_any="aarch64 mips ppc wasm x86"
++fast_unaligned_if_any="aarch64 ppc wasm x86"
++simd_align_16_if_any="altivec neon simd128 sse"
+ simd_align_32_if_any="avx"
+ simd_align_64_if_any="avx512"
+ 
+@@ -6711,6 +6711,7 @@
+ elif enabled wasm; then
+ 
+     enabled simd128 && check_cc simd128 wasm_simd128.h  "v128_t v = wasm_v128_load(0);"
++    enabled msa && check_cc msa msa.h "v16i8 v = __msa_ldi_b(0);"
+ 
+ elif enabled x86; then
+ 
+--- a/libavcodec/blockdsp.c
++++ b/libavcodec/blockdsp.c
+@@ -71,7 +71,7 @@
+     ff_blockdsp_init_riscv(c);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_blockdsp_init_x86(c);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_blockdsp_init_mips(c);
+ #endif
+ }
+--- a/libavcodec/h264chroma.c
++++ b/libavcodec/h264chroma.c
+@@ -56,7 +56,7 @@
+     ff_h264chroma_init_ppc(c, bit_depth);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_h264chroma_init_x86(c, bit_depth);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_h264chroma_init_mips(c, bit_depth);
+ #elif ARCH_LOONGARCH64
+     ff_h264chroma_init_loongarch(c, bit_depth);
+--- a/libavcodec/h264dsp.c
++++ b/libavcodec/h264dsp.c
+@@ -162,7 +162,7 @@
+     ff_h264dsp_init_riscv(c, bit_depth, chroma_format_idc);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_h264dsp_init_x86(c, bit_depth, chroma_format_idc);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_h264dsp_init_mips(c, bit_depth, chroma_format_idc);
+ #elif ARCH_LOONGARCH
+     ff_h264dsp_init_loongarch(c, bit_depth, chroma_format_idc);
+--- a/libavcodec/h264pred.c
++++ b/libavcodec/h264pred.c
+@@ -594,7 +594,7 @@
+     ff_h264_pred_init_arm(h, codec_id, bit_depth, chroma_format_idc);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_h264_pred_init_x86(h, codec_id, bit_depth, chroma_format_idc);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_h264_pred_init_mips(h, codec_id, bit_depth, chroma_format_idc);
+ #elif ARCH_LOONGARCH
+     ff_h264_pred_init_loongarch(h, codec_id, bit_depth, chroma_format_idc);
+--- a/libavcodec/h264qpel.c
++++ b/libavcodec/h264qpel.c
+@@ -112,7 +112,7 @@
+     ff_h264qpel_init_riscv(c, bit_depth);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_h264qpel_init_x86(c, bit_depth);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_h264qpel_init_mips(c, bit_depth);
+ #elif ARCH_LOONGARCH64
+     ff_h264qpel_init_loongarch(c, bit_depth);
+--- a/libavcodec/idctdsp.c
++++ b/libavcodec/idctdsp.c
+@@ -303,7 +303,7 @@
+     ff_idctdsp_init_riscv(c, avctx, high_bit_depth);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_idctdsp_init_x86(c, avctx, high_bit_depth);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_idctdsp_init_mips(c, avctx, high_bit_depth);
+ #elif ARCH_LOONGARCH
+     ff_idctdsp_init_loongarch(c, avctx, high_bit_depth);
+--- a/libavcodec/me_cmp.c
++++ b/libavcodec/me_cmp.c
+@@ -1021,7 +1021,7 @@
+     ff_me_cmp_init_riscv(c, avctx);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_me_cmp_init_x86(c, avctx);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_me_cmp_init_mips(c, avctx);
+ #endif
+ 
+--- a/libavcodec/mips/vp9_idct_msa.c
++++ b/libavcodec/mips/vp9_idct_msa.c
+@@ -1214,19 +1214,7 @@
+     /* short case just considers top 4 rows as valid output */
+     out += 4 * 16;
+     for (i = 12; i--;) {
+-        __asm__ volatile (
+-            "sw     $zero,   0(%[out])     \n\t"
+-            "sw     $zero,   4(%[out])     \n\t"
+-            "sw     $zero,   8(%[out])     \n\t"
+-            "sw     $zero,  12(%[out])     \n\t"
+-            "sw     $zero,  16(%[out])     \n\t"
+-            "sw     $zero,  20(%[out])     \n\t"
+-            "sw     $zero,  24(%[out])     \n\t"
+-            "sw     $zero,  28(%[out])     \n\t"
+-
+-            :
+-            : [out] "r" (out)
+-        );
++        memset(out, 0, 16 * sizeof(*out));
+ 
+         out += 16;
+     }
+@@ -2001,27 +1989,7 @@
+     int16_t tmp_buf[8 * 32] ALLOC_ALIGNED(ALIGNMENT);
+ 
+     for (i = 32; i--;) {
+-        __asm__ volatile (
+-            "sw     $zero,       (%[out_ptr])     \n\t"
+-            "sw     $zero,      4(%[out_ptr])     \n\t"
+-            "sw     $zero,      8(%[out_ptr])     \n\t"
+-            "sw     $zero,     12(%[out_ptr])     \n\t"
+-            "sw     $zero,     16(%[out_ptr])     \n\t"
+-            "sw     $zero,     20(%[out_ptr])     \n\t"
+-            "sw     $zero,     24(%[out_ptr])     \n\t"
+-            "sw     $zero,     28(%[out_ptr])     \n\t"
+-            "sw     $zero,     32(%[out_ptr])     \n\t"
+-            "sw     $zero,     36(%[out_ptr])     \n\t"
+-            "sw     $zero,     40(%[out_ptr])     \n\t"
+-            "sw     $zero,     44(%[out_ptr])     \n\t"
+-            "sw     $zero,     48(%[out_ptr])     \n\t"
+-            "sw     $zero,     52(%[out_ptr])     \n\t"
+-            "sw     $zero,     56(%[out_ptr])     \n\t"
+-            "sw     $zero,     60(%[out_ptr])     \n\t"
+-
+-            :
+-            : [out_ptr] "r" (out_ptr)
+-        );
++        memset(out_ptr, 0, 32 * sizeof(*out_ptr));
+ 
+         out_ptr += 32;
+     }
+--- a/libavcodec/mpegvideoencdsp.c
++++ b/libavcodec/mpegvideoencdsp.c
+@@ -301,7 +301,7 @@
+     ff_mpegvideoencdsp_init_riscv(c, avctx);
+ #elif ARCH_X86
+     ff_mpegvideoencdsp_init_x86(c, avctx);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_mpegvideoencdsp_init_mips(c, avctx);
+ #endif
+ }
+--- a/libavcodec/pixblockdsp.c
++++ b/libavcodec/pixblockdsp.c
+@@ -110,7 +110,7 @@
+     ff_pixblockdsp_init_riscv(c, high_bit_depth);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_pixblockdsp_init_x86(c, high_bit_depth);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_pixblockdsp_init_mips(c, high_bit_depth);
+ #endif
+ }
+--- a/libavcodec/vp8dsp.c
++++ b/libavcodec/vp8dsp.c
+@@ -751,7 +751,7 @@
+     ff_vp8dsp_init_riscv(dsp);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_vp8dsp_init_x86(dsp);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_vp8dsp_init_mips(dsp);
+ #elif ARCH_LOONGARCH
+     ff_vp8dsp_init_loongarch(dsp);
+--- a/libavcodec/vp9dsp.c
++++ b/libavcodec/vp9dsp.c
+@@ -104,7 +104,7 @@
+     ff_vp9dsp_init_riscv(dsp, bpp, bitexact);
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_vp9dsp_init_x86(dsp, bpp, bitexact);
+-#elif ARCH_MIPS
++#elif ARCH_MIPS || ARCH_WASM
+     ff_vp9dsp_init_mips(dsp, bpp);
+ #elif ARCH_LOONGARCH
+     ff_vp9dsp_init_loongarch(dsp, bpp);
+--- a/libavcodec/wasm/Makefile
++++ b/libavcodec/wasm/Makefile
+@@ -0,0 +1,34 @@
++# MIPS MSA kernels, built for WebAssembly through src/msa/msa.h. Only kernels
++# that match the C code in checkasm are here. HEVC motion compensation and
++# intra prediction, and hpeldsp, do not.
++OBJS-$(CONFIG_BLOCKDSP)          += mips/blockdsp_init_mips.o
++OBJS-$(CONFIG_H264CHROMA)        += mips/h264chroma_init_mips.o
++OBJS-$(CONFIG_H264DSP)           += mips/h264dsp_init_mips.o
++OBJS-$(CONFIG_H264PRED)          += mips/h264pred_init_mips.o
++OBJS-$(CONFIG_H264QPEL)          += mips/h264qpel_init_mips.o
++OBJS-$(CONFIG_IDCTDSP)           += mips/idctdsp_init_mips.o
++OBJS-$(CONFIG_ME_CMP)            += mips/me_cmp_init_mips.o
++OBJS-$(CONFIG_MPEGVIDEOENCDSP)   += mips/mpegvideoencdsp_init_mips.o
++OBJS-$(CONFIG_PIXBLOCKDSP)       += mips/pixblockdsp_init_mips.o
++OBJS-$(CONFIG_VP8_DECODER)       += mips/vp8dsp_init_mips.o
++OBJS-$(CONFIG_VP9_DECODER)       += mips/vp9dsp_init_mips.o
++
++MSA-OBJS-$(CONFIG_BLOCKDSP)        += mips/blockdsp_msa.o
++MSA-OBJS-$(CONFIG_H264CHROMA)      += mips/h264chroma_msa.o
++MSA-OBJS-$(CONFIG_H264DSP)         += mips/h264dsp_msa.o               \
++                                      mips/h264idct_msa.o              \
++                                      mips/h264_deblock_msa.o
++MSA-OBJS-$(CONFIG_H264PRED)        += mips/h264pred_msa.o
++MSA-OBJS-$(CONFIG_H264QPEL)        += mips/h264qpel_msa.o
++MSA-OBJS-$(CONFIG_IDCTDSP)         += mips/idctdsp_msa.o               \
++                                      mips/simple_idct_msa.o
++MSA-OBJS-$(CONFIG_ME_CMP)          += mips/me_cmp_msa.o
++MSA-OBJS-$(CONFIG_MPEGVIDEOENCDSP) += mips/mpegvideoencdsp_msa.o
++MSA-OBJS-$(CONFIG_PIXBLOCKDSP)     += mips/pixblockdsp_msa.o
++MSA-OBJS-$(CONFIG_VP8_DECODER)     += mips/vp8_idct_msa.o              \
++                                      mips/vp8_lpf_msa.o               \
++                                      mips/vp8_mc_msa.o
++MSA-OBJS-$(CONFIG_VP9_DECODER)     += mips/vp9_idct_msa.o              \
++                                      mips/vp9_intra_msa.o             \
++                                      mips/vp9_lpf_msa.o               \
++                                      mips/vp9_mc_msa.o
+--- a/libavutil/mips/generic_macros_msa.h
++++ b/libavutil/mips/generic_macros_msa.h
+@@ -44,7 +44,9 @@
+ #define ST_UW(...) ST_V(v4u32, __VA_ARGS__)
+ #define ST_SW(...) ST_V(v4i32, __VA_ARGS__)
+ 
+-#if HAVE_MIPS32R6 || HAVE_MIPS64R6
++#if defined __EMSCRIPTEN__
++    /* src/msa/msa.h defines LH, LW, LD, SH, SW and SD. */
++#elif HAVE_MIPS32R6 || HAVE_MIPS64R6
+     #define LH(psrc)                              \
+     ( {                                           \
+         uint16_t val_lh_m = *(uint16_t *)(psrc);  \
+--- a/libavutil/wasm/cpu.c
++++ b/libavutil/wasm/cpu.c
+@@ -28,6 +28,10 @@
+ #if HAVE_SIMD128
+     flags |= AV_CPU_FLAG_SIMD128;
+ #endif
++#if HAVE_MSA
++    /* The MSA intrinsics map to WebAssembly SIMD, see src/msa/msa.h. */
++    flags |= AV_CPU_FLAG_MSA;
++#endif
+     return flags;
+ }
+ 
+--- a/tests/checkasm/checkasm.c
++++ b/tests/checkasm/checkasm.c
+@@ -390,6 +390,7 @@
+     { "LASX",     "lasx",     AV_CPU_FLAG_LASX },
+ #elif ARCH_WASM
+     { "SIMD128",    "simd128",  AV_CPU_FLAG_SIMD128 },
++    { "MSA",        "msa",      AV_CPU_FLAG_MSA },
+ #endif
+     { NULL }
+ };

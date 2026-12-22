@@ -11,9 +11,8 @@ CXXFLAGS="${FFMPEG_ST:+-DFFMPEG_WASM_ST=1 }$CXXFLAGS"
 
 CONF_FLAGS=(
   --target-os=none              # disable target specific configs
-  --arch=x86_32                 # use x86_32 arch
+  --arch=wasm                   # use the SIMD code for WebAssembly
   --enable-cross-compile        # use cross compile configs
-  --disable-asm                 # disable asm
   --disable-stripping           # disable stripping as it won't work
   --disable-programs            # disable ffmpeg, ffprobe and ffplay build
   --disable-doc                 # disable doc build
@@ -30,7 +29,7 @@ CONF_FLAGS=(
   --cxx=em++
   --objcc=emcc
   --dep-cc=emcc
-  --extra-cflags="$CFLAGS"
+  --extra-cflags="$CFLAGS -I/msa"
   --extra-cxxflags="$CXXFLAGS"
   # Every dependency here is a static-only build. Current upstream .pc files
   # (vorbisenc, etc.) list their transitive deps under Requires.private,

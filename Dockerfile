@@ -40,6 +40,7 @@ FROM emsdk-base AS x264-builder
 ENV X264_BRANCH=4-cores
 ENV X264_COMMIT=33cac6b77d5b9259c552156013a817ab23119612
 ADD https://github.com/ffmpegwasm/x264.git#$X264_COMMIT /src
+COPY src/msa /msa
 COPY build/x264.sh /src/build.sh
 RUN bash -x /src/build.sh
 
@@ -208,11 +209,13 @@ FROM emsdk-base AS ffmpeg-base
 # timeout reporting, resetting globals that fftools's upstream assumes are
 # only ever initialized once per process, and (st only, guarded by
 # FFMPEG_WASM_ST) forcing av_cpu_count() to 1 so FFmpeg's own codec-level
-# threading stays off.
+# threading stays off. The wasm-* patches turn on SIMD, see
+# docs/internals/simd.md.
 COPY build/patches /src-patches
 RUN if [ -n "$FFMPEG_MT" ]; then FFMPEG_VERSION="$FFMPEG_VERSION_MT"; FFMPEG_COMMIT="$FFMPEG_COMMIT_MT"; else FFMPEG_VERSION="$FFMPEG_VERSION_ST"; FFMPEG_COMMIT="$FFMPEG_COMMIT_ST"; fi && \
     git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git /src && \
-    cd /src && test "$(git rev-parse HEAD)" = "$FFMPEG_COMMIT" && patch -p1 < /src-patches/n9/fftools-wasm.patch
+    cd /src && test "$(git rev-parse HEAD)" = "$FFMPEG_COMMIT" && \
+    for p in fftools-wasm wasm-msa wasm-swscale-vertical wasm-swscale-horizontal; do patch -p1 < /src-patches/n9/$p.patch || exit 1; done
 COPY --from=x264-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=x265-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=libvpx-builder $INSTALL_DIR $INSTALL_DIR
@@ -234,6 +237,7 @@ COPY --from=dav1d-builder $INSTALL_DIR $INSTALL_DIR
 # what the core links.
 FROM ffmpeg-base AS ffmpeg-builder
 ARG PRESET=full
+COPY src/msa /msa
 COPY build/presets/${PRESET}.env /src/preset.env
 COPY build/ffmpeg.sh /src/build.sh
 RUN . /src/preset.env && bash -x /src/build.sh $FFMPEG_FLAGS
