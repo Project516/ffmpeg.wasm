@@ -190,8 +190,9 @@ const ffprobe = ({
   });
 
 const writeFile = ({ path, data }: FFMessageWriteFileData): OK => {
-  // The message gave this worker its own buffer, so the file keeps it instead of
-  // copying it. A SharedArrayBuffer is still shared with the caller.
+  // postMessage() moved or cloned the buffer, so it belongs to this worker and
+  // the file can keep it. Memory in a SharedArrayBuffer has to be copied: the
+  // caller can still write to it.
   const canOwn = data instanceof Uint8Array && data.buffer instanceof ArrayBuffer;
   ffmpeg.FS.writeFile(path, data, { canOwn });
   return true;

@@ -260,6 +260,7 @@ describe(genName("FFmpeg"), function () {
     const kept = new Uint8Array([1, 2, 3]);
     await ffmpeg.writeFile("/kept.bin", kept, { transfer: false });
     expect(Array.from(kept)).to.deep.equal([1, 2, 3]);
+    kept.fill(9);
     const moved = new Uint8Array([1, 2, 3]);
     await ffmpeg.writeFile("/moved.bin", moved);
     expect(moved.length).to.equal(0);
