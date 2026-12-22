@@ -1,0 +1,149 @@
+diff --git a/src/cdef_tmpl.c b/src/cdef_tmpl.c
+index a9d056a..d94934c 100644
+--- a/src/cdef_tmpl.c
++++ b/src/cdef_tmpl.c
+@@ -318,6 +318,10 @@ static int cdef_find_dir_c(const pixel *img, const ptrdiff_t stride,
+ #endif
+ #endif
+ 
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++#include "src/wasm/cdef.h"
++#endif
++
+ COLD void bitfn(dav1d_cdef_dsp_init)(Dav1dCdefDSPContext *const c) {
+     c->dir = cdef_find_dir_c;
+     c->fb[0] = cdef_filter_block_8x8_c;
+@@ -337,4 +341,7 @@ COLD void bitfn(dav1d_cdef_dsp_init)(Dav1dCdefDSPContext *const c) {
+     cdef_dsp_init_loongarch(c);
+ #endif
+ #endif
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++    cdef_dsp_init_wasm(c);
++#endif
+ }
+diff --git a/src/cpu.c b/src/cpu.c
+index 6b57fe4..45d4567 100644
+--- a/src/cpu.c
++++ b/src/cpu.c
+@@ -61,6 +61,9 @@ unsigned dav1d_cpu_flags = 0U;
+ unsigned dav1d_cpu_flags_mask = ~0U;
+ 
+ COLD void dav1d_init_cpu(void) {
++#ifdef __wasm_simd128__
++    dav1d_cpu_flags = DAV1D_WASM_CPU_FLAG_SIMD128;
++#endif
+ #if HAVE_ASM && !__has_feature(memory_sanitizer)
+ // memory sanitizer is inherently incompatible with asm
+ #if ARCH_AARCH64 || ARCH_ARM
+diff --git a/src/cpu.h b/src/cpu.h
+index 5d712bb..ea9e228 100644
+--- a/src/cpu.h
++++ b/src/cpu.h
+@@ -47,6 +47,10 @@
+ #include "src/x86/cpu.h"
+ #endif
+ 
++#ifdef __wasm_simd128__
++#define DAV1D_WASM_CPU_FLAG_SIMD128 (1 << 0)
++#endif
++
+ EXTERN unsigned dav1d_cpu_flags;
+ EXTERN unsigned dav1d_cpu_flags_mask;
+ 
+diff --git a/src/loopfilter_tmpl.c b/src/loopfilter_tmpl.c
+index fdfd637..7dd45e4 100644
+--- a/src/loopfilter_tmpl.c
++++ b/src/loopfilter_tmpl.c
+@@ -256,6 +256,10 @@ static void loop_filter_v_sb128uv_c(pixel *dst, const ptrdiff_t stride,
+ #endif
+ #endif
+ 
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++#include "src/wasm/loopfilter.h"
++#endif
++
+ COLD void bitfn(dav1d_loop_filter_dsp_init)(Dav1dLoopFilterDSPContext *const c) {
+     c->loop_filter_sb[0][0] = loop_filter_h_sb128y_c;
+     c->loop_filter_sb[0][1] = loop_filter_v_sb128y_c;
+@@ -273,4 +277,7 @@ COLD void bitfn(dav1d_loop_filter_dsp_init)(Dav1dLoopFilterDSPContext *const c)
+     loop_filter_dsp_init_x86(c);
+ #endif
+ #endif
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++    loop_filter_dsp_init_wasm(c);
++#endif
+ }
+diff --git a/src/looprestoration_tmpl.c b/src/looprestoration_tmpl.c
+index c172462..0be62c6 100644
+--- a/src/looprestoration_tmpl.c
++++ b/src/looprestoration_tmpl.c
+@@ -41,6 +41,10 @@
+ // 256 * 1.5 + 3 + 3 = 390
+ #define REST_UNIT_STRIDE (390)
+ 
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++#include "src/wasm/looprestoration.h"
++#endif
++
+ static void wiener_filter_h(uint16_t *dst, const pixel (*left)[4],
+                             const pixel *src, const int16_t fh[8],
+                             const int w, const enum LrEdgeFlags edges
+@@ -128,6 +132,9 @@ static void wiener_filter_h(uint16_t *dst, const pixel (*left)[4],
+         end = w;
+ 
+     // Do a condititon free loop for the bulk of the row.
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++    start += wiener_h_wasm(dst + start, src + start, fh, end - start);
++#endif
+     for (int x = start; x < end; x++) {
+         int sum = (1 << (bitdepth + 6));
+ #if BITDEPTH == 8
+@@ -169,7 +176,11 @@ static void wiener_filter_v(pixel *p, uint16_t **ptrs, const int16_t fv[8],
+     const int rounding_off_v = 1 << (round_bits_v - 1);
+     const int round_offset = 1 << (bitdepth + (round_bits_v - 1));
+ 
+-    for (int i = 0; i < w; i++) {
++    int i = 0;
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++    i = wiener_v_wasm(p, ptrs, ptrs[5], fv, w);
++#endif
++    for (; i < w; i++) {
+         int sum = -round_offset;
+ 
+         // Only filter using 6 input rows. The 7th row is assumed to be
+@@ -213,7 +224,11 @@ static void wiener_filter_hv(pixel *p, uint16_t **ptrs, const pixel (*left)[4],
+     uint16_t tmp[REST_UNIT_STRIDE];
+     wiener_filter_h(tmp, left, src, fh, w, edges HIGHBD_TAIL_SUFFIX);
+ 
+-    for (int i = 0; i < w; i++) {
++    int i = 0;
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++    i = wiener_v_wasm(p, ptrs, tmp, fv, w);
++#endif
++    for (; i < w; i++) {
+         int sum = -round_offset;
+ 
+         // Filter using the 6 stored preexisting rows, and the newly
+diff --git a/src/mc_tmpl.c b/src/mc_tmpl.c
+index b936d94..cce387c 100644
+--- a/src/mc_tmpl.c
++++ b/src/mc_tmpl.c
+@@ -957,6 +957,10 @@ static void resize_c(pixel *dst, const ptrdiff_t dst_stride,
+ #endif
+ #endif
+ 
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++#include "src/wasm/mc.h"
++#endif
++
+ COLD void bitfn(dav1d_mc_dsp_init)(Dav1dMCDSPContext *const c) {
+ #define init_mc_fns(type, name) do { \
+     c->mc        [type] = put_##name##_c; \
+@@ -1003,4 +1007,7 @@ COLD void bitfn(dav1d_mc_dsp_init)(Dav1dMCDSPContext *const c) {
+     mc_dsp_init_x86(c);
+ #endif
+ #endif
++#if defined(__wasm_simd128__) && BITDEPTH == 8
++    mc_dsp_init_wasm(c);
++#endif
+ }
