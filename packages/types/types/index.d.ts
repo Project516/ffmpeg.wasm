@@ -308,6 +308,12 @@ export interface ExtractFramesOptions extends HelperOptions {
   format?: "png" | "jpg" | "webp";
   /** Frames per second of input to keep. Defaults to every frame. */
   fps?: number;
+  /**
+   * Decode only keyframes, which is much faster for thumbnails. Without `fps`,
+   * each keyframe is returned once. With `fps`, frames stay evenly spaced, so a
+   * keyframe repeats when keyframes are further apart than that.
+   */
+  keyframesOnly?: boolean;
   /** Stop after this many frames. */
   count?: number;
   /** Seconds to skip at the start of the input. */

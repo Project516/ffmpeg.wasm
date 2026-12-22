@@ -341,6 +341,14 @@ export const extractFrames = async (
   if (options.fps) filters.unshift(`fps=${options.fps}`);
   const before: string[] = options.start ? ["-ss", String(options.start)] : [];
   const after: string[] = ["-an"];
+  if (options.keyframesOnly) {
+    // Drops packets before the decoder. -skip_frame nokey would be ignored by
+    // some decoders, VP9's among them.
+    before.push("-bsf:v", "noise=drop=not(key)");
+    // Image outputs default to a constant frame rate, which would repeat each
+    // keyframe until the next one.
+    after.push("-fps_mode", "passthrough");
+  }
   if (options.duration) after.push("-t", String(options.duration));
   if (filters.length) after.push("-vf", filters.join(","));
   if (options.count) after.push("-frames:v", String(Math.floor(options.count)));
