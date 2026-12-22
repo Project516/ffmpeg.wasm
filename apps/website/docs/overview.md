@@ -52,8 +52,8 @@ The multi-thread `ffmpeg-core` spawns more web workers inside `ffmpeg.worker`.
 The core is the compiled FFmpeg and its libraries (`ffmpeg-core.js` and
 `ffmpeg-core.wasm`). You can swap it for another core. This repository
 maintains single-thread (`@project516/ffmpeg-wasm-core`), multi-thread
-(`@project516/ffmpeg-wasm-core-mt`) and JSPI (`@project516/ffmpeg-wasm-core-jspi`)
-cores. You can build your own core, for example one with only the x264 library
+(`@project516/ffmpeg-wasm-core-mt`), JSPI (`@project516/ffmpeg-wasm-core-jspi`)
+and audio-only (`@project516/ffmpeg-wasm-core-audio`) cores. You can build your own core, for example one with only the x264 library
 to reduce the size of `ffmpeg-core.wasm`, using the build scripts in the repository.
 :::
 
@@ -70,6 +70,7 @@ namespace:
 | @project516/ffmpeg-wasm-core | single-thread ffmpeg.wasm core |
 | @project516/ffmpeg-wasm-core-mt | multi-thread ffmpeg.wasm core |
 | @project516/ffmpeg-wasm-core-jspi | faster single-thread core that uses JSPI, the default on a runtime with JSPI, see [Usage](/docs/getting-started/usage#jspi-core) |
+| @project516/ffmpeg-wasm-core-audio | much smaller single-thread core for audio only, see [Installation](/docs/getting-started/installation#audio-only-core) |
 
 ## Libraries
 

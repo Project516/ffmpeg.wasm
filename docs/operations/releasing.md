@@ -1,6 +1,6 @@
 # Releasing
 
-All six packages share one version.
+All packages share one version.
 
 1. Open a PR that sets the new version in:
    - `version` in every `packages/*/package.json`;
@@ -29,3 +29,22 @@ the new cores from npm.
 
 Publishing uses npm trusted publishing, so there is no npm token: each package
 on npmjs.com trusts `release.yml` in this repository.
+
+## Adding a package
+
+npm only accepts a trusted publisher for a package that exists, so a release
+with a new package name fails until a maintainer has done this once, logged in
+to npm with two-factor authentication:
+
+1. Publish a placeholder from an empty directory:
+
+   ```sh
+   echo '{"name":"@project516/<package>","version":"0.0.0"}' > package.json
+   npm publish --access public
+   ```
+
+2. Trust the release workflow:
+
+   ```sh
+   npm trust github @project516/<package> --repo Project516/ffmpeg.wasm --file release.yml --allow-publish
+   ```

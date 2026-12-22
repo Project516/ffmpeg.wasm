@@ -203,6 +203,8 @@ importers:
 
   packages/core: {}
 
+  packages/core-audio: {}
+
   packages/core-jspi: {}
 
   packages/core-mt: {}

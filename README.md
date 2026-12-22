@@ -60,6 +60,7 @@ rest.
 | `core-jspi` (default with JSPI) | a current Chrome, Firefox, Safari or Node.js | smaller wasm, faster, less memory |
 | `core` (Asyncify fallback) | nothing | |
 | `core-mt` | `SharedArrayBuffer` (COOP and COEP headers) | slower and more memory on short jobs, faster on long re-encodes |
+| `core-audio` | nothing | audio only, much smaller wasm |
 
 The measured sizes, times and memory for each release are on
 [benchmark results](https://project516.dev/ffmpeg.wasm/docs/results). See
@@ -79,6 +80,7 @@ The fork publishes these packages on npm under the `@project516` scope:
 - [`@project516/ffmpeg-wasm-core`](https://www.npmjs.com/package/@project516/ffmpeg-wasm-core): the single-thread core.
 - [`@project516/ffmpeg-wasm-core-mt`](https://www.npmjs.com/package/@project516/ffmpeg-wasm-core-mt): the multi-thread core.
 - [`@project516/ffmpeg-wasm-core-jspi`](https://www.npmjs.com/package/@project516/ffmpeg-wasm-core-jspi): a faster single-thread core that uses JSPI, the default on a runtime with JSPI.
+- [`@project516/ffmpeg-wasm-core-audio`](https://www.npmjs.com/package/@project516/ffmpeg-wasm-core-audio): a much smaller single-thread core for audio only.
 - [`@project516/ffmpeg-wasm-types`](https://www.npmjs.com/package/@project516/ffmpeg-wasm-types): the TypeScript types.
 
 They replace `@ffmpeg/ffmpeg`, `@ffmpeg/util`, `@ffmpeg/core` and `@ffmpeg/core-mt`. `@ffmpeg/ffmpeg` 0.13 has a few options this fork does not, such as NODEFS mounts and `load({ threads })`, and rejects with `Error` objects where this fork rejects with strings.

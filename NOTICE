@@ -30,6 +30,10 @@ work licensed "GPL-2.0-or-later" already carries permission to be used under
 GPLv3 terms. The wasm binaries in the core packages are therefore distributed
 as a whole under AGPL-3.0-or-later.
 
+@project516/ffmpeg-wasm-core-audio embeds FFmpeg built without --enable-gpl.
+Of the libraries below it contains only LAME, libogg, libvorbis, Opus and
+zlib. It is also distributed as a whole under AGPL-3.0-or-later.
+
 FFmpeg is never configured with --enable-nonfree, and no library with a
 GPL-incompatible license (such as fdk-aac) is linked in, so the core binaries
 are redistributable.

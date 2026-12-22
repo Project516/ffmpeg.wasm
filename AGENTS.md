@@ -105,12 +105,13 @@ Most code changes need no doc change. Agents can read the code.
   `src/helpers.ts` (`probe`, `transcode`, `extractFrames`).
 - `packages/util`: helpers such as `fetchFile` and `toBlobURL`.
 - `packages/types`: shared TypeScript types, including the helpers' options.
-- `packages/core`, `packages/core-mt`, `packages/core-jspi`: package shells
-  for the built cores. The Docker build fills `dist/`.
+- `packages/core`, `packages/core-mt`, `packages/core-jspi`,
+  `packages/core-audio`: package shells for the built cores. The Docker build
+  fills `dist/`.
 - `Dockerfile`, `Makefile`, `build/`: the core build. `build/*.sh` builds one
   library each, `build/patches/n9` patches FFmpeg, `build/presets` holds the
   presets. `make prd`, `make prd-mt`, `make prd-jspi`, each with
-  `PRESET=<name>`.
+  `PRESET=<name>`, and `make prd-audio`.
 - `src/pthread-fiber`: the cooperative pthread shim the st and jspi cores
   link. `src/bind`: JS glue passed to emcc.
 - `src/msa`: MIPS MSA intrinsics on WebAssembly SIMD. See
