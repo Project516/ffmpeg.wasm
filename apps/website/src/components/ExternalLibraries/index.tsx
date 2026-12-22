@@ -119,9 +119,7 @@ export default function ExternalLibraries(): React.JSX.Element {
       <div className="container">
         <h1 className="text--center">External Libraries</h1>
         <h4 className="text--center">
-          {" "}
-          ffmpeg.wasm is built with common external libraries, and more of
-          libraries to be added!
+          ffmpeg.wasm is built with these external libraries.
         </h4>
         <div className="row">
           {libs.map((props, idx) => (
