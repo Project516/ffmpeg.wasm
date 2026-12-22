@@ -3,7 +3,12 @@
 A core stuck in a native loop never returns to JS, so nothing on the same
 thread can sample it, and log markers only narrow it down slowly.
 
-Read the stuck call from another thread instead:
+On the st and jspi cores, start with `-loglevel debug`. The thread shim then
+reports every fiber's state when no switch happens for 5 seconds, or when
+switches come very fast. Both also happen in healthy runs, so a report is a
+hint. A deadlock always aborts with a message, at any log level.
+
+To read the stuck call, use another thread:
 
 1. Link the core with `--profiling-funcs`, so wasm functions keep their names
    in stack traces.
