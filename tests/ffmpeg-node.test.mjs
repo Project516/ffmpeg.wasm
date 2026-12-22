@@ -567,6 +567,17 @@ describe(genName("repeated calls and exit codes"), function () {
     for (const out of outputs) expect(out).to.deep.equal(outputs[0]);
   });
 
+  // zimg is C++ that catches exceptions, which failed on the JSPI core.
+  it("runs a filter from a library that uses C++ exceptions", async () => {
+    const ret = await ffmpeg.exec([
+      "-f", "lavfi", "-i", "testsrc2=d=0.2:s=64x48:r=10",
+      "-vf", "zscale=32:24", "-pix_fmt", "yuv420p", "-f", "yuv4mpegpipe", "zscale.y4m",
+    ]);
+    expect(ret).to.equal(0);
+    expect((await ffmpeg.readFile("zscale.y4m")).length).to.be.greaterThan(2 * 32 * 24);
+    await ffmpeg.deleteFile("zscale.y4m");
+  });
+
   it("does not keep ffprobe options between calls", async () => {
     const streams = async (...args) => {
       await ffmpeg.ffprobe([
