@@ -31,9 +31,10 @@ Ways to speed things up:
   for VP9.
 - Do not encode again when only the container changes. Use `-c copy`, or
   `copyStreams: true` with `transcode()`. Two seconds of 720p video took 54 ms
-  to copy and 19.7 seconds to encode in the same test. `transcode()` still
-  encodes when the new container cannot hold the streams, such as H.264 in
-  WebM.
+  to copy and 19.7 seconds to encode in the same test. `copyStreams` covers
+  video and audio, and subtitles are converted to what the new container uses.
+  `transcode()` still encodes when the container cannot hold the streams, such
+  as H.264 in WebM.
 - For thumbnails, pass `keyframesOnly: true` to `extractFrames()`. Thirty
   images from a 5 minute video took 0.4 seconds instead of 28.
 - Mount a large input with `WORKERFS` when the command reads only part of it,
