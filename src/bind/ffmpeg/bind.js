@@ -234,6 +234,24 @@ function _locateFile(path, prefix) {
   return prefix + path;
 }
 
+/**
+ * Emscripten grows an in-memory file by an eighth at a time once it is over
+ * 1 MB, and copies the whole file each time. Written front to back, that copies
+ * a large output about nine times. Doubling copies it about once. The unused
+ * end of the buffer is never touched, so it takes address space but no memory.
+ */
+const MAX_FILE_GROWTH = 2 ** 30;
+function growFilesByDoubling() {
+  const expand = MEMFS.expandFileStorage;
+  MEMFS.expandFileStorage = (node, size) => {
+    const capacity = node.contents.length;
+    const step = Math.min(capacity, MAX_FILE_GROWTH);
+    expand(node, size > capacity ? Math.max(size, capacity + step) : size);
+  };
+}
+
+Module["preRun"] = [Module["preRun"] ?? []].flat().concat(growFilesByDoubling);
+
 Module["print"] = print;
 Module["printErr"] = printErr;
 Module["locateFile"] = _locateFile;
