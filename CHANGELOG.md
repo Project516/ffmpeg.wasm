@@ -24,7 +24,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - `NOTICE` lists dav1d.
-- The single-thread and JSPI cores no longer log `pthread-fiber: stalled` while a fast command is making progress. Reports based on how often threads switch now need `-loglevel debug`.
+- The single-thread and JSPI cores logged `pthread-fiber: stalled` about once a second during fast commands. These periodic reports now need `-loglevel debug`. A thread stuck on a lock is still reported at any level.
 - `zscale` works on the JSPI core. It failed with `trying to suspend JS frames`.
 
 ## 0.20.0
