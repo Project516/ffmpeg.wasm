@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Changed
+
+- `writeFile()` no longer copies the data inside the worker, so it takes the same time for any file size and needs half the memory.
+
 ## 0.20.0
 
 ### Breaking changes

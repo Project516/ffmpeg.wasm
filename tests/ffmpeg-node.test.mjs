@@ -269,6 +269,23 @@ describe(genName("FFmpeg"), function () {
     await ffmpeg.deleteFile("/moved.bin");
   });
 
+  it("writeFile() keeps its own copy of shared memory", async () => {
+    const shared = new Uint8Array(new SharedArrayBuffer(3)).fill(1);
+    await ffmpeg.writeFile("/shared.bin", shared, { transfer: false });
+    shared.fill(9);
+    expect(Array.from(await ffmpeg.readFile("/shared.bin"))).to.deep.equal([1, 1, 1]);
+    await ffmpeg.deleteFile("/shared.bin");
+  });
+
+  it("appends to a file from writeFile()", async () => {
+    await ffmpeg.writeFile("/append.bin", new Uint8Array([0, 1, 2, 3]).subarray(1, 3));
+    const fd = await ffmpeg.open("/append.bin", "a");
+    await ffmpeg.write(fd, Uint8Array.from([4, 5]));
+    await ffmpeg.close(fd);
+    expect(Array.from(await ffmpeg.readFile("/append.bin"))).to.deep.equal([1, 2, 4, 5]);
+    await ffmpeg.deleteFile("/append.bin");
+  });
+
   it("writes in chunks and reads back with open/read/write/close", async () => {
     const fd = await ffmpeg.open("/chunked.bin", "w");
     expect(await ffmpeg.write(fd, Uint8Array.from([1, 2, 3]))).to.equal(3);

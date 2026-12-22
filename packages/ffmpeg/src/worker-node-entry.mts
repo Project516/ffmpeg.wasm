@@ -188,7 +188,10 @@ const ffprobe = ({
   });
 
 const writeFile = ({ path, data }: FFMessageWriteFileData): OK => {
-  ffmpeg.FS.writeFile(path, data);
+  // The message gave this worker its own buffer, so the file keeps it instead of
+  // copying it. A SharedArrayBuffer is still shared with the caller.
+  const canOwn = data instanceof Uint8Array && data.buffer instanceof ArrayBuffer;
+  ffmpeg.FS.writeFile(path, data, { canOwn });
   return true;
 };
 
