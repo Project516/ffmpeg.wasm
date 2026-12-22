@@ -196,6 +196,9 @@ ENV DAV1D_BRANCH=1.5.4
 ENV DAV1D_COMMIT=54706fc6bc0cdecab7e9593974a4039cc038fca7
 ADD https://code.videolan.org/videolan/dav1d.git#$DAV1D_COMMIT /src
 COPY build/meson-cross.ini /meson-cross.ini
+# dav1d's own SIMD is assembly, so these add kernels in WebAssembly SIMD.
+COPY build/patches/dav1d /patches
+COPY src/dav1d-wasm /src/src/wasm
 COPY build/dav1d.sh /src/build.sh
 RUN bash -x /src/build.sh
 

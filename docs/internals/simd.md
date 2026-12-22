@@ -11,6 +11,8 @@ its hot functions:
 - **libvpx**: its AArch64 NEON kernels, through Emscripten's `arm_neon.h`.
 - **FFmpeg**: its own WebAssembly code where it exists, and its MIPS MSA
   kernels for the components listed in `build/patches/n9/wasm-msa.patch`.
+- **dav1d**: kernels written for this project in `src/dav1d-wasm`, because
+  dav1d's SIMD is all assembly. `build/patches/dav1d` hooks them in.
 
 `src/msa/msa.h` implements the MSA intrinsics those kernels use on
 `wasm_simd128.h`. It is an include path, `/msa`, in the library builds.
@@ -36,9 +38,14 @@ its hot functions:
 - `checkasm` does not cover everything. Also compare whole outputs with a core
   from before the change: encoded files for the encoders, `-f framemd5` for the
   decoders.
+- dav1d's `checkasm` needs `is_asm_enabled` removed from its condition in
+  `tests/meson.build`, `-Dtrim_dsp=false`, and `SIMD128` added to the flag list
+  in `tests/checkasm/checkasm.c`. It compares function pointers, so the Wiener
+  kernels, which sit inside a C function, report no tests. To check them, put a
+  wrapper that turns them on per CPU flag into the function table.
 - FFmpeg's `configure` turns a library's encoders off without an error when
   they fail to link. Check that they are in the built core.
 - libvpx's dispatch generator assumes the newest Arm extensions unless each is
   disabled, which `build/libvpx.sh` does.
 
-x264's kernels are for 8-bit video. 10-bit encodes still run the C code.
+The x264 and dav1d kernels are for 8-bit video. 10-bit still runs the C code.
