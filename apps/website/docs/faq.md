@@ -32,7 +32,8 @@ Ways to speed things up:
 - Do not encode again when only the container changes. Use `-c copy`, or
   `copyStreams: true` with `transcode()`. Two seconds of 720p video took 54 ms
   to copy and 19.7 seconds to encode in the same test. `copyStreams` covers
-  video and audio, and subtitles are converted to what the new container uses.
+  the video and audio streams ffmpeg selects, one of each unless `args` has
+  `-map` options. ffmpeg decides whether to keep a subtitle stream.
   `transcode()` still encodes when the container cannot hold the streams, such
   as H.264 in WebM.
 - For thumbnails, pass `keyframesOnly: true` to `extractFrames()`. Thirty

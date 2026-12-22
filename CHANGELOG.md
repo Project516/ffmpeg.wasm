@@ -7,7 +7,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- `transcode({ copyStreams: true })` copies the video and audio streams that no other option changes instead of encoding them again, and falls back to encoding when the output container cannot hold them.
+- `transcode({ copyStreams: true })` copies the selected video and audio streams that no other option changes instead of encoding them again, and falls back to encoding when the output container cannot hold them.
 - `extractFrames({ keyframesOnly: true })` decodes only keyframes, which makes thumbnails much faster. The `web` preset includes the `noise` bitstream filter for it.
 
 ### Changed
