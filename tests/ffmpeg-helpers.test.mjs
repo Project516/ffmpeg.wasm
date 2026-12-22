@@ -101,6 +101,13 @@ describe(genName("helpers"), function () {
       expect(await leftovers()).to.deep.equal([]);
     });
 
+    it("copies streams, or encodes them for a container that cannot hold them", async () => {
+      const copied = await transcode(ffmpeg, video, { format: "mkv", copyStreams: true });
+      expect(videoStream(await probe(ffmpeg, copied)).codec_name).to.equal("h264");
+      const encoded = await transcode(ffmpeg, video, { format: "webm", copyStreams: true });
+      expect(videoStream(await probe(ffmpeg, encoded)).codec_name).to.equal("vp9");
+    });
+
     it("scales, and reports progress", async () => {
       const progress = [];
       const out = await transcode(ffmpeg, new Blob([video]), {

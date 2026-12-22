@@ -272,6 +272,16 @@ export const transcode = async (
   if (options.duration) after.push("-t", String(options.duration));
   after.push(...(options.args ?? []));
 
+  const copy: string[] = [];
+  if (options.copyStreams) {
+    if (!options.videoCodec && !options.videoBitrate && !filters.length && !options.fps) {
+      copy.push("-c:v", "copy");
+    }
+    if (!options.audioCodec && !options.audioBitrate && !options.sampleRate && !options.channels) {
+      copy.push("-c:a", "copy");
+    }
+  }
+
   return withJob(ffmpeg, input, options, ({ dir, inputPath, signal, timeout }) =>
     withLogTail(ffmpeg, async (tail) => {
       const outputPath = `${dir}/output.${format.toLowerCase()}`;
@@ -279,11 +289,19 @@ export const transcode = async (
       if (onProgress) ffmpeg.on("progress", onProgress);
       let code: number;
       try {
-        code = await ffmpeg.exec(
-          [...before, "-i", inputPath, ...after, outputPath],
-          timeout,
-          { signal }
-        );
+        const deadline = timeout && performance.now() + timeout;
+        const run = (copyArgs: string[]) =>
+          ffmpeg.exec(
+            [...before, "-i", inputPath, ...copyArgs, ...after, outputPath],
+            deadline && Math.max(1, Math.ceil(deadline - performance.now())),
+            { signal }
+          );
+        code = await run(copy);
+        // The muxer rejects a stream its container cannot hold. Encode then.
+        if (code !== 0 && copy.length && !(deadline && performance.now() >= deadline)) {
+          tail.length = 0;
+          code = await run([]);
+        }
       } finally {
         if (onProgress) ffmpeg.off("progress", onProgress);
       }
