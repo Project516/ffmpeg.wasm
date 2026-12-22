@@ -285,6 +285,14 @@ export interface TranscodeOptions extends HelperOptions {
   noVideo?: boolean;
   /** Drop the audio stream. */
   noAudio?: boolean;
+  /**
+   * Copy each stream that no other option changes instead of encoding it
+   * again. This is far faster and loses no quality. If the output container
+   * cannot hold the copied streams, everything is encoded as usual. With
+   * `start`, copied video begins at the keyframe before that time. Defaults to
+   * `false`.
+   */
+  copyStreams?: boolean;
   /** Extra ffmpeg output options, placed before the output file. */
   args?: string[];
   onProgress?: (event: Progress) => void;

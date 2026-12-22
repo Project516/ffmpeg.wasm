@@ -249,6 +249,28 @@ describe("[helpers] transcode()", () => {
     expect(outputOf(args)).to.match(/\/output\.webm$/);
   });
 
+  it("copies the streams no option changes", async () => {
+    const all = await run({ format: "mkv", copyStreams: true });
+    expect(all.args.join(" ")).to.include("-c:v copy -c:a copy");
+    const scaled = await run({ format: "mkv", copyStreams: true, width: 320 });
+    expect(scaled.args.join(" ")).to.include("-c:a copy").and.to.not.include("-c:v copy");
+    const resampled = await run({ format: "mkv", copyStreams: true, channels: 1 });
+    expect(resampled.args.join(" ")).to.include("-c:v copy").and.to.not.include("-c:a copy");
+  });
+
+  it("encodes when the container cannot hold the copied streams", async () => {
+    const ffmpeg = new FakeFFmpeg();
+    ffmpeg.onRun = (args) => {
+      if (args.includes("copy")) return 1;
+      ffmpeg.files.set(outputOf(args), bytes(7));
+      return 0;
+    };
+    const out = await transcode(ffmpeg, bytes(1), { format: "webm", copyStreams: true });
+    expect(out).to.deep.equal(bytes(7));
+    expect(ffmpeg.execs).to.have.lengthOf(2);
+    expect(ffmpeg.execs[1].args).to.not.include("copy");
+  });
+
   it("drops streams on request", async () => {
     const { args } = await run({ format: "mp3", noVideo: true });
     expect(args).to.include("-vn");

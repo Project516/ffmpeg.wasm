@@ -572,10 +572,18 @@ const webm = await transcode(ffmpeg, file, {
   onProgress: ({ progress }) => console.log(progress),
 });
 
+// Only the container changes, so nothing is encoded again.
+const mkv = await transcode(ffmpeg, file, { format: 'mkv', copyStreams: true });
+
 // Encoded images, in order. They are held in memory, so limit long videos.
 const frames = await extractFrames(ffmpeg, file, { fps: 1, width: 320 });
 const url = URL.createObjectURL(new Blob([frames[0]], { type: 'image/png' }));
 ```
+
+`copyStreams` makes `transcode()` copy every stream that no other option
+changes, which takes a small fraction of the time and loses no quality. When
+the new container cannot hold the streams, such as H.264 in WebM, it encodes
+them as usual. A `start` time then moves back to the keyframe before it.
 
 A helper rejects with ffmpeg's last log lines when the command fails.
 Options beyond the ones shown go in `args` for `transcode()`, and every
