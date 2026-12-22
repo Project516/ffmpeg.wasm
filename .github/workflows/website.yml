@@ -31,9 +31,28 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      cores-published: ${{ steps.cores.outputs.published }}
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The site loads the cores from npm. A release PR merges before they are
+      # published, so release.yml deploys the site once they are.
+      - name: Check that the cores are on npm
+        id: cores
+        if: github.event_name == 'push'
+        run: |
+          version=$(jq -r .version packages/core/package.json)
+          published=true
+          for p in core core-mt core-jspi; do
+            code=$(curl -sS --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/@project516/ffmpeg-wasm-$p/$version")
+            case "$code" in
+              200) ;;
+              404) published=false ;;
+              *) echo "::error::npm returned HTTP $code for ffmpeg-wasm-$p@$version"; exit 1 ;;
+            esac
+          done
+          echo "published=$published" | tee -a "$GITHUB_OUTPUT"
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Setup Node.js
@@ -67,7 +86,7 @@ jobs:
           path: apps/website/build
 
   deploy:
-    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' || needs.build.outputs.cores-published == 'true')
     needs: build
     runs-on: ubuntu-latest
     permissions:
