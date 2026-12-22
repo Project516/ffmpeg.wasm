@@ -109,6 +109,10 @@ libass
   https://github.com/libass/libass
   License: ISC License
 
+dav1d
+  https://code.videolan.org/videolan/dav1d
+  License: BSD-2-Clause
+
 zimg
   https://github.com/sekrit-twc/zimg
   License: WTFPL
