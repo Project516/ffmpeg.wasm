@@ -65,7 +65,12 @@ export interface FS {
   mkdir: (path: string) => void;
   rmdir: (path: string) => void;
   rename: (oldPath: string, newPath: string) => void;
-  writeFile: (path: string, data: Uint8Array | string) => void;
+  writeFile: (
+    path: string,
+    data: Uint8Array | string,
+    /** canOwn: the file keeps `data` instead of copying it. */
+    opts?: { canOwn?: boolean }
+  ) => void;
   readFile: (path: string, opts: OptionReadFile) => Uint8Array | string;
   readdir: (path: string) => string[];
   unlink: (path: string) => void;
