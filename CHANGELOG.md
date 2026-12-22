@@ -3,7 +3,7 @@
 All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.21.0
 
 ### Added
 
@@ -12,6 +12,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The cores are built with Emscripten 7.0.5.
 - x264, libvpx and FFmpeg use SIMD, with the same output as before. H.264 encoding is about 2 times faster, VP9 encoding about 3 times, VP8 encoding and decoding about 1.8 times, and VP9 decoding about 1.5 times. Decoding and scaling together are about 1.4 times faster. 10-bit H.264 encoding does not change.
 - AV1 decoding uses SIMD for 8-bit video and is 1.4 to 4 times faster, depending on the clip.
 - libwebp, libopus and x265 use SIMD. Lossy WebP encoding is about 1.4 to 1.8 times faster, x265 about 1.3 times and libopus about 1.1 times. libopus output is no longer bit-identical to earlier releases.
