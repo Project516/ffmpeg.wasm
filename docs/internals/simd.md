@@ -28,6 +28,11 @@ its hot functions:
   in the library's `checkasm`. HEVC motion compensation, HEVC intra prediction
   and hpeldsp are out for this reason: their MSA versions support fewer block
   heights than `checkasm` tests, or give different pixels.
+- FFmpeg's `checkasm` compares the MSA kernels because `wasm-msa.patch` lists the
+  flag in its WebAssembly table. An unlisted flag passes without a comparison.
+  x264's only tests MSA under `ARCH_MIPS`: build it with `ARCH_MIPS` replaced by
+  `HAVE_MSA` in `tools/checkasm.c` and `common/cpu.c`, and with the assembly in
+  its `read_time()` removed. In both, look for `MSA` in the output.
 - `checkasm` does not cover everything. Also compare whole outputs with a core
   from before the change: encoded files for the encoders, `-f framemd5` for the
   decoders.

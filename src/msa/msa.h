@@ -42,7 +42,6 @@ MSA_FN v2i64 __msa_fill_d(int64_t a) { return (v2i64)wasm_i64x2_splat(a); }
 #define __msa_ldi_b __msa_fill_b
 #define __msa_ldi_h __msa_fill_h
 #define __msa_ldi_w __msa_fill_w
-#define __msa_ldi_d __msa_fill_d
 
 #define MSA_ELEM(s, u, st, ut, sr, ur, vs, mask)                                        \
     MSA_FN sr __msa_copy_s_##s(vs a, uint32_t n) { return (st)a[n & mask]; }             \
@@ -57,20 +56,12 @@ MSA_ELEM(w, w, int32_t, uint32_t, int32_t, uint32_t, v4i32, 3)
 MSA_ELEM(d, d, int64_t, uint64_t, int64_t, uint64_t, v2i64, 1)
 #undef MSA_ELEM
 
-/* Bitwise */
-MSA_FN v16u8 __msa_and_v(v16u8 a, v16u8 b) { return a & b; }
 MSA_FN v16u8 __msa_or_v(v16u8 a, v16u8 b) { return a | b; }
-MSA_FN v16u8 __msa_xor_v(v16u8 a, v16u8 b) { return a ^ b; }
-MSA_FN v16u8 __msa_nor_v(v16u8 a, v16u8 b) { return ~(a | b); }
 MSA_FN v16u8 __msa_andi_b(v16u8 a, uint32_t n) { return a & (v16u8)__msa_fill_b((int32_t)n); }
 MSA_FN v16u8 __msa_ori_b(v16u8 a, uint32_t n) { return a | (v16u8)__msa_fill_b((int32_t)n); }
 MSA_FN v16u8 __msa_xori_b(v16u8 a, uint32_t n) { return a ^ (v16u8)__msa_fill_b((int32_t)n); }
-MSA_FN v16u8 __msa_nori_b(v16u8 a, uint32_t n) { return ~(a | (v16u8)__msa_fill_b((int32_t)n)); }
 MSA_FN v16u8 __msa_bmnz_v(v16u8 d, v16u8 s, v16u8 t) { return (v16u8)wasm_v128_bitselect(MSA_V(s), MSA_V(d), MSA_V(t)); }
-MSA_FN v16u8 __msa_bmz_v(v16u8 d, v16u8 s, v16u8 t) { return (v16u8)wasm_v128_bitselect(MSA_V(d), MSA_V(s), MSA_V(t)); }
-MSA_FN v16u8 __msa_bsel_v(v16u8 d, v16u8 s, v16u8 t) { return (v16u8)wasm_v128_bitselect(MSA_V(t), MSA_V(s), MSA_V(d)); }
 MSA_FN int32_t __msa_test_bz_v(v16u8 a) { return !wasm_v128_any_true(MSA_V(a)); }
-MSA_FN int32_t __msa_test_bnz_v(v16u8 a) { return wasm_v128_any_true(MSA_V(a)); }
 
 /* Add, subtract, absolute difference, average */
 #define MSA_ARITH(s, vs, vu, one)                                                             \
@@ -87,24 +78,13 @@ MSA_ARITH(d, v2i64, v2u64, 1)
 #undef MSA_ARITH
 MSA_FN v16u8 __msa_aver_u_b(v16u8 a, v16u8 b) { return (v16u8)wasm_u8x16_avgr(MSA_V(a), MSA_V(b)); }
 MSA_FN v8u16 __msa_aver_u_h(v8u16 a, v8u16 b) { return (v8u16)wasm_u16x8_avgr(MSA_V(a), MSA_V(b)); }
-MSA_FN v4u32 __msa_aver_u_w(v4u32 a, v4u32 b) { return (a | b) - ((a ^ b) >> 1); }
 
 MSA_FN v16i8 __msa_adds_s_b(v16i8 a, v16i8 b) { return (v16i8)wasm_i8x16_add_sat(MSA_V(a), MSA_V(b)); }
 MSA_FN v8i16 __msa_adds_s_h(v8i16 a, v8i16 b) { return (v8i16)wasm_i16x8_add_sat(MSA_V(a), MSA_V(b)); }
 MSA_FN v16u8 __msa_adds_u_b(v16u8 a, v16u8 b) { return (v16u8)wasm_u8x16_add_sat(MSA_V(a), MSA_V(b)); }
-MSA_FN v8u16 __msa_adds_u_h(v8u16 a, v8u16 b) { return (v8u16)wasm_u16x8_add_sat(MSA_V(a), MSA_V(b)); }
 MSA_FN v16i8 __msa_subs_s_b(v16i8 a, v16i8 b) { return (v16i8)wasm_i8x16_sub_sat(MSA_V(a), MSA_V(b)); }
-MSA_FN v8i16 __msa_subs_s_h(v8i16 a, v8i16 b) { return (v8i16)wasm_i16x8_sub_sat(MSA_V(a), MSA_V(b)); }
 MSA_FN v16u8 __msa_subs_u_b(v16u8 a, v16u8 b) { return (v16u8)wasm_u8x16_sub_sat(MSA_V(a), MSA_V(b)); }
 MSA_FN v8u16 __msa_subs_u_h(v8u16 a, v8u16 b) { return (v8u16)wasm_u16x8_sub_sat(MSA_V(a), MSA_V(b)); }
-/* Unsigned minus signed, saturated to unsigned. */
-MSA_FN v16u8 __msa_subsus_u_b(v16u8 a, v16i8 b)
-{
-    v128_t zero = wasm_i8x16_splat(0);
-    v128_t pos = wasm_i8x16_max(MSA_V(b), zero);
-    v128_t neg = wasm_i8x16_sub(zero, wasm_i8x16_min(MSA_V(b), zero));
-    return (v16u8)wasm_u8x16_add_sat(wasm_u8x16_sub_sat(MSA_V(a), pos), neg);
-}
 
 MSA_FN v8i16 __msa_add_a_h(v8i16 a, v8i16 b) { return (v8i16)wasm_i16x8_add(wasm_i16x8_abs(MSA_V(a)), wasm_i16x8_abs(MSA_V(b))); }
 MSA_FN v4i32 __msa_add_a_w(v4i32 a, v4i32 b) { return (v4i32)wasm_i32x4_add(wasm_i32x4_abs(MSA_V(a)), wasm_i32x4_abs(MSA_V(b))); }
@@ -205,19 +185,10 @@ MSA_WIDE(u_d, v2u64, v4u32, 32)
 MSA_WIDE_NO_DOTP(s_w, v4i32, v8i16, 16)
 MSA_FN v4i32 __msa_dotp_s_w(v8i16 a, v8i16 b) { return (v4i32)wasm_i32x4_dot_i16x8(MSA_V(a), MSA_V(b)); }
 MSA_FN v4i32 __msa_dpadd_s_w(v4i32 d, v8i16 a, v8i16 b) { return d + __msa_dotp_s_w(a, b); }
-MSA_FN v4i32 __msa_dpsub_s_w(v4i32 d, v8i16 a, v8i16 b) { return d - __msa_dotp_s_w(a, b); }
 #undef MSA_WIDE
 #undef MSA_WIDE_NO_DOTP
 #undef MSA_E
 #undef MSA_O
-
-/* Q15 multiply without rounding; -1 * -1 saturates. */
-MSA_FN v8i16 __msa_mul_q_h(v8i16 a, v8i16 b)
-{
-    v128_t lo = wasm_i32x4_shr(wasm_i32x4_extmul_low_i16x8(MSA_V(a), MSA_V(b)), 15);
-    v128_t hi = wasm_i32x4_shr(wasm_i32x4_extmul_high_i16x8(MSA_V(a), MSA_V(b)), 15);
-    return (v8i16)wasm_i16x8_narrow_i32x4(lo, hi);
-}
 
 /* Interleave and pack */
 #define MSA_SHUF_B(a, b, ...) ((v16i8)__builtin_shufflevector((v16i8)(b), (v16i8)(a), __VA_ARGS__))
@@ -241,7 +212,6 @@ MSA_FN v4i32 __msa_ilvl_w(v4i32 a, v4i32 b) { return MSA_SHUF_W(a, b, 2, 6, 3, 7
 MSA_FN v4i32 __msa_ilvev_w(v4i32 a, v4i32 b) { return MSA_SHUF_W(a, b, 0, 4, 2, 6); }
 MSA_FN v4i32 __msa_ilvod_w(v4i32 a, v4i32 b) { return MSA_SHUF_W(a, b, 1, 5, 3, 7); }
 MSA_FN v4i32 __msa_pckev_w(v4i32 a, v4i32 b) { return MSA_SHUF_W(a, b, 0, 2, 4, 6); }
-MSA_FN v4i32 __msa_pckod_w(v4i32 a, v4i32 b) { return MSA_SHUF_W(a, b, 1, 3, 5, 7); }
 MSA_FN v2i64 __msa_ilvr_d(v2i64 a, v2i64 b) { return MSA_SHUF_D(a, b, 0, 2); }
 MSA_FN v2i64 __msa_ilvl_d(v2i64 a, v2i64 b) { return MSA_SHUF_D(a, b, 1, 3); }
 #define __msa_ilvev_d __msa_ilvr_d
@@ -260,13 +230,6 @@ MSA_FN v2i64 __msa_ilvl_d(v2i64 a, v2i64 b) { return MSA_SHUF_D(a, b, 1, 3); }
     MSA_SHUF_H(a, a, (n) & 3, ((n) >> 2) & 3, ((n) >> 4) & 3, ((n) >> 6) & 3,          \
                4 + ((n) & 3), 4 + (((n) >> 2) & 3), 4 + (((n) >> 4) & 3),              \
                4 + (((n) >> 6) & 3))
-#define __msa_shf_w(a, n) \
-    MSA_SHUF_W(a, a, (n) & 3, ((n) >> 2) & 3, ((n) >> 4) & 3, ((n) >> 6) & 3)
-#define __msa_shf_b(a, n)                                                              \
-    MSA_SHUF_B(a, a, (n) & 3, ((n) >> 2) & 3, ((n) >> 4) & 3, ((n) >> 6) & 3,          \
-               4 + ((n) & 3), 4 + (((n) >> 2) & 3), 4 + (((n) >> 4) & 3), 4 + (((n) >> 6) & 3), \
-               8 + ((n) & 3), 8 + (((n) >> 2) & 3), 8 + (((n) >> 4) & 3), 8 + (((n) >> 6) & 3), \
-               12 + ((n) & 3), 12 + (((n) >> 2) & 3), 12 + (((n) >> 4) & 3), 12 + (((n) >> 6) & 3))
 
 /* Two-register table lookup. A lane whose index has bit 6 or 7 set is zero. */
 MSA_FN v16i8 __msa_vshf_b(v16i8 m, v16i8 s, v16i8 t)
@@ -274,11 +237,6 @@ MSA_FN v16i8 __msa_vshf_b(v16i8 m, v16i8 s, v16i8 t)
     v128_t index = wasm_v128_and(MSA_V(m), wasm_i8x16_splat((int8_t)0xdf));
     return (v16i8)wasm_v128_or(wasm_i8x16_swizzle(MSA_V(t), index),
                                wasm_i8x16_swizzle(MSA_V(s), wasm_i8x16_sub(index, wasm_i8x16_splat(16))));
-}
-MSA_FN v16i8 __msa_sld_b(v16i8 d, v16i8 s, int32_t n)
-{
-    v16i8 index = (v16i8){0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15} + __msa_fill_b(n & 15);
-    return __msa_vshf_b(index, d, s);
 }
 MSA_FN v8i16 __msa_vshf_h(v8i16 m, v8i16 s, v8i16 t)
 {

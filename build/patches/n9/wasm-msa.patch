@@ -9,12 +9,14 @@
  
  simd128_deps="wasm"
  
-@@ -2996,8 +2996,8 @@
+@@ -2995,9 +2995,9 @@
+ 
  aligned_stack_if_any="aarch64 ppc x86"
  fast_64bit_if_any="aarch64 ia64 mips64 parisc64 ppc64 riscv64 sparc64 x86_64"
- fast_clz_if_any="aarch64 mips ppc x86"
+-fast_clz_if_any="aarch64 mips ppc x86"
 -fast_unaligned_if_any="aarch64 ppc x86"
 -simd_align_16_if_any="altivec neon sse"
++fast_clz_if_any="aarch64 mips ppc wasm x86"
 +fast_unaligned_if_any="aarch64 ppc wasm x86"
 +simd_align_16_if_any="altivec neon simd128 sse"
  simd_align_32_if_any="avx"
@@ -264,3 +266,13 @@
      return flags;
  }
  
+--- a/tests/checkasm/checkasm.c
++++ b/tests/checkasm/checkasm.c
+@@ -390,6 +390,7 @@
+     { "LASX",     "lasx",     AV_CPU_FLAG_LASX },
+ #elif ARCH_WASM
+     { "SIMD128",    "simd128",  AV_CPU_FLAG_SIMD128 },
++    { "MSA",        "msa",      AV_CPU_FLAG_MSA },
+ #endif
+     { NULL }
+ };
