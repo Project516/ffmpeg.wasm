@@ -411,3 +411,181 @@ describe("[helpers] extractFrames()", () => {
     }
   });
 });
+
+// A browser, as far as the helpers can tell, with a core that can mount.
+class MountingFFmpeg extends FakeFFmpeg {
+  mounts = new Map();
+  mounted = [];
+  written = [];
+  canMount = true;
+
+  async mount(fsType, { blobs }, mountPoint) {
+    if (!this.canMount) return false;
+    this.mounted.push({ fsType, mountPoint, blobs });
+    this.mounts.set(mountPoint, blobs);
+    return true;
+  }
+  async unmount(mountPoint) {
+    if (!this.mounts.delete(mountPoint)) throw new Error("not mounted");
+    return true;
+  }
+  async writeFile(path, data) {
+    this.written.push(path);
+    return super.writeFile(path, data);
+  }
+  async listDir(path) {
+    const nodes = await super.listDir(path);
+    for (const dir of this.dirs) {
+      if (dir.startsWith(`${path}/`)) nodes.push({ name: dir.slice(path.length + 1), isDir: true });
+    }
+    return nodes;
+  }
+  async deleteDir(path) {
+    if (this.mounts.has(path)) throw new Error("busy");
+    if ([...this.dirs].some((dir) => dir.startsWith(`${path}/`))) throw new Error("not empty");
+    return super.deleteDir(path);
+  }
+}
+
+const asBrowser = () => {
+  let versions;
+  beforeEach(() => {
+    versions = Object.getOwnPropertyDescriptor(process, "versions");
+    Object.defineProperty(process, "versions", { configurable: true, value: {} });
+  });
+  afterEach(() => Object.defineProperty(process, "versions", versions));
+};
+
+const probing = (ffmpeg) => {
+  ffmpeg.onRun = (args) => {
+    ffmpeg.files.set(args[args.indexOf("-o") + 1], '{"format":{}}');
+    return 0;
+  };
+  return ffmpeg;
+};
+
+const inputOf = (ffmpeg) => {
+  const args = ffmpeg.probes[0].args;
+  return args[args.indexOf("-show_streams") + 1];
+};
+
+const expectClean = (ffmpeg) => {
+  expect(ffmpeg.mounts.size).to.equal(0);
+  expect(ffmpeg.files.size).to.equal(0);
+  expect([...ffmpeg.dirs]).to.deep.equal(["/"]);
+};
+
+describe("[helpers] File and Blob inputs in the browser", () => {
+  asBrowser();
+
+  it("mounts a File instead of copying it, and unmounts", async () => {
+    const ffmpeg = probing(new MountingFFmpeg());
+    const file = new File([bytes(1, 2)], "clip.MP4");
+    await probe(ffmpeg, file);
+
+    const [{ fsType, mountPoint, blobs }] = ffmpeg.mounted;
+    expect(fsType).to.equal("WORKERFS");
+    expect(blobs).to.deep.equal([{ name: "input.mp4", data: file }]);
+    expect(inputOf(ffmpeg)).to.equal(`${mountPoint}/input.mp4`);
+    expect(ffmpeg.written).to.deep.equal([]);
+    expectClean(ffmpeg);
+  });
+
+  it("keeps outputs outside the read-only mount", async () => {
+    const ffmpeg = new MountingFFmpeg();
+    await extractFrames(ffmpeg, new Blob([bytes(1)]), { count: 1 });
+    expect(outputOf(ffmpeg.execs[0].args)).not.to.include(ffmpeg.mounted[0].mountPoint);
+    expectClean(ffmpeg);
+  });
+
+  it("copies for transcode(), which reads the whole input", async () => {
+    const ffmpeg = new MountingFFmpeg();
+    ffmpeg.onRun = (args) => {
+      ffmpeg.files.set(outputOf(args), bytes(9));
+      return 0;
+    };
+    await transcode(ffmpeg, new Blob([bytes(1)]), { format: "mp4" });
+    expect(ffmpeg.mounted).to.have.lengthOf(0);
+    expect(ffmpeg.written).to.have.lengthOf(1);
+    expectClean(ffmpeg);
+  });
+
+  it("unmounts when the command fails", async () => {
+    const ffmpeg = new MountingFFmpeg();
+    ffmpeg.onRun = () => 1;
+    let error;
+    try {
+      await extractFrames(ffmpeg, new Blob([bytes(1)]), { count: 1 });
+    } catch (e) {
+      error = e;
+    }
+    expect(error.message).to.match(/extractFrames failed/);
+    expectClean(ffmpeg);
+  });
+
+  it("mounts for extractFrames() only when count or duration can end it early", async () => {
+    for (const [options, mounts] of [
+      [{ count: 1 }, 1],
+      [{ duration: 1 }, 1],
+      [{}, 0],
+      [{ fps: 1, start: 1 }, 0],
+    ]) {
+      const ffmpeg = new MountingFFmpeg();
+      await extractFrames(ffmpeg, new Blob([bytes(1)]), options);
+      expect(ffmpeg.mounted, JSON.stringify(options)).to.have.lengthOf(mounts);
+      expectClean(ffmpeg);
+    }
+  });
+
+  it("copies when the core cannot mount", async () => {
+    const ffmpeg = probing(new MountingFFmpeg());
+    ffmpeg.canMount = false;
+    await probe(ffmpeg, new File([bytes(1)], "clip.mp4"));
+    expect(ffmpeg.written).to.deep.equal([inputOf(ffmpeg)]);
+    expectClean(ffmpeg);
+  });
+
+  it("copies when the object has no mount()", async () => {
+    const ffmpeg = probing(new FakeFFmpeg());
+    await probe(ffmpeg, new Blob([bytes(1)]));
+    expect(inputOf(ffmpeg)).to.match(/\/input$/);
+    expect([...ffmpeg.dirs]).to.deep.equal(["/"]);
+  });
+
+  it("copies a Uint8Array and a URL", async () => {
+    for (const input of [bytes(1), new URL("data:application/octet-stream;base64,AQID")]) {
+      const ffmpeg = probing(new MountingFFmpeg());
+      await probe(ffmpeg, input);
+      expect(ffmpeg.mounted).to.have.lengthOf(0);
+      expect(ffmpeg.written).to.have.lengthOf(1);
+    }
+  });
+
+  it("stops when the signal aborts during the mount", async () => {
+    const ffmpeg = probing(new MountingFFmpeg());
+    const controller = new AbortController();
+    const mount = ffmpeg.mount.bind(ffmpeg);
+    ffmpeg.mount = async (...args) => {
+      controller.abort();
+      return mount(...args);
+    };
+    let error;
+    try {
+      await probe(ffmpeg, new Blob([bytes(1)]), { signal: controller.signal });
+    } catch (e) {
+      error = e;
+    }
+    expect(error.name).to.equal("AbortError");
+    expect(ffmpeg.probes).to.have.lengthOf(0);
+    expectClean(ffmpeg);
+  });
+});
+
+describe("[helpers] File and Blob inputs under Node.js", () => {
+  it("never mounts, which would abort the core", async () => {
+    const ffmpeg = probing(new MountingFFmpeg());
+    await probe(ffmpeg, new File([bytes(1)], "clip.mp4"));
+    expect(ffmpeg.mounted).to.have.lengthOf(0);
+    expect(ffmpeg.written).to.have.lengthOf(1);
+  });
+});

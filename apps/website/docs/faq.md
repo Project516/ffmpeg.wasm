@@ -73,6 +73,9 @@ await ffmpeg.unmount('/input');
 ```
 
 `WORKERFS` mounts are read-only, so write outputs outside the mount point.
+The [helpers](/docs/getting-started/usage#helpers-probe-transcode-and-extract-frames)
+`probe()`, and `extractFrames()` with `count` or `duration`, do this for a
+`File` or `Blob` in the browser. Other helper calls copy their input.
 
 ### Why are all log messages of type `stderr`?
 

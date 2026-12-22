@@ -6,7 +6,7 @@ import type {
   TranscodeOptions,
 } from "@project516/ffmpeg-wasm-types";
 import type { FFmpeg } from "./classes.js";
-import type { LogEvent } from "./types.js";
+import { FFFSType, type LogEvent } from "./types.js";
 
 export type {
   ExtractFramesOptions,
@@ -34,9 +34,12 @@ export type HelperFFmpeg = Pick<
   | "listDir"
   | "on"
   | "off"
->;
+> &
+  // Optional, so an object without them still works: inputs are then copied.
+  Partial<Pick<FFmpeg, "mount" | "unmount">>;
 
 const LOG_TAIL_LINES = 8;
+const MOUNT_DIR = "mount";
 
 let nextJob = 0;
 
@@ -90,6 +93,32 @@ const readInput = async (
   throw new TypeError("input must be a File, Blob, URL or Uint8Array");
 };
 
+/**
+ * Mounts a File or Blob, which ffmpeg then reads in slices without a copy.
+ * Resolves to the path, or to undefined when the input has to be copied.
+ */
+const mountInput = async (
+  ffmpeg: HelperFFmpeg,
+  input: MediaInput,
+  dir: string,
+  signal?: AbortSignal
+): Promise<string | undefined> => {
+  // Mounting WORKERFS under Node.js aborts the core.
+  if (!ffmpeg.mount || !ffmpeg.unmount || isNode()) return;
+  if (typeof Blob === "undefined" || !(input instanceof Blob)) return;
+  const name = `input${extensionOf((input as File).name)}`;
+  const mountPoint = `${dir}/${MOUNT_DIR}`;
+  await ffmpeg.createDir(mountPoint, { signal });
+  const mounted = await ffmpeg.mount(
+    FFFSType.WORKERFS,
+    { blobs: [{ name, data: input }] },
+    mountPoint
+  );
+  // mount() takes no signal, so an abort during it would go unnoticed.
+  signal?.throwIfAborted();
+  return mounted ? `${mountPoint}/${name}` : undefined;
+};
+
 const positive = (name: string, value: number | undefined): void => {
   if (value !== undefined && !(Number.isFinite(value) && value > 0)) {
     throw new RangeError(`${name} must be a positive number`);
@@ -122,25 +151,32 @@ interface Job {
 }
 
 /**
- * Writes the input into a private directory of the virtual file system, runs
+ * Puts the input into a private directory of the virtual file system, runs
  * `run`, and removes everything it left there, even when `run` throws.
+ * Set `mount` when the command may stop before the end of the input. A mounted
+ * file is read in small slices, which is slower than a copy when all of it is
+ * read.
  */
 const withJob = async <T>(
   ffmpeg: HelperFFmpeg,
   input: MediaInput,
   { signal, timeout }: HelperOptions,
-  run: (job: Job) => Promise<T>
+  run: (job: Job) => Promise<T>,
+  { mount = true } = {}
 ): Promise<T> => {
   positive("timeout", timeout);
   // The worker calls do not notice a signal that is already aborted.
   signal?.throwIfAborted();
-  const { data, ext } = await readInput(input, signal);
   const dir = `/ffmpeg-wasm-job-${nextJob++}`;
-  const job: Job = { dir, inputPath: `${dir}/input${ext}`, signal, timeout };
   try {
     await ffmpeg.createDir(dir, { signal });
-    await ffmpeg.writeFile(job.inputPath, data, { signal });
-    return await run(job);
+    let inputPath = mount ? await mountInput(ffmpeg, input, dir, signal) : undefined;
+    if (!inputPath) {
+      const { data, ext } = await readInput(input, signal);
+      inputPath = `${dir}/input${ext}`;
+      await ffmpeg.writeFile(inputPath, data, { signal });
+    }
+    return await run({ dir, inputPath, signal, timeout });
   } finally {
     await removeDir(ffmpeg, dir);
   }
@@ -149,8 +185,15 @@ const withJob = async <T>(
 const removeDir = async (ffmpeg: HelperFFmpeg, dir: string): Promise<void> => {
   try {
     for (const { name, isDir } of await ffmpeg.listDir(dir)) {
-      if (name === "." || name === ".." || isDir) continue;
-      await ffmpeg.deleteFile(`${dir}/${name}`);
+      if (name === "." || name === "..") continue;
+      const path = `${dir}/${name}`;
+      if (!isDir) {
+        await ffmpeg.deleteFile(path);
+      } else if (name === MOUNT_DIR) {
+        // Rejects when mount() failed, so there is nothing to unmount.
+        await ffmpeg.unmount?.(path).catch(() => {});
+        await ffmpeg.deleteDir(path);
+      }
     }
     await ffmpeg.deleteDir(dir);
   } catch {
@@ -307,7 +350,9 @@ export const transcode = async (
       }
       if (code !== 0) throw failure("transcode", code, tail);
       return (await ffmpeg.readFile(outputPath, "binary", { signal })) as Uint8Array;
-    })
+    }),
+    // A stream copy of a mounted file takes over twice as long.
+    { mount: false }
   );
 };
 
@@ -374,6 +419,7 @@ export const extractFrames = async (
         frames.push((await ffmpeg.readFile(`${dir}/${name}`, "binary", { signal })) as Uint8Array);
       }
       return frames;
-    })
+    }),
+    { mount: options.count !== undefined || options.duration !== undefined }
   );
 };
