@@ -107,11 +107,13 @@ Most code changes need no doc change. Agents can read the code.
 - `packages/core`, `packages/core-mt`, `packages/core-jspi`: package shells
   for the built cores. The Docker build fills `dist/`.
 - `Dockerfile`, `Makefile`, `build/`: the core build. `build/*.sh` builds one
-  library each, `build/patches/n9` patches fftools, `build/presets` holds the
+  library each, `build/patches/n9` patches FFmpeg, `build/presets` holds the
   presets. `make prd`, `make prd-mt`, `make prd-jspi`, each with
   `PRESET=<name>`.
 - `src/pthread-fiber`: the cooperative pthread shim the st and jspi cores
   link. `src/bind`: JS glue passed to emcc.
+- `src/msa`: MIPS MSA intrinsics on WebAssembly SIMD. See
+  [simd.md](docs/internals/simd.md).
 - `tests/`: browser and Node tests against built cores.
 - `scripts/fate`, `scripts/bench`, `scripts/baseline`: FATE tests and
   benchmarks against the cores, and the comparison with `baseline/`.

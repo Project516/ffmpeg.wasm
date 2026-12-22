@@ -1,0 +1,39 @@
+# SIMD in the cores
+
+Emscripten's `-msimd128` lets the compiler vectorize plain C, which it rarely
+does for codec kernels. The libraries' own SIMD code is mostly assembly for
+other CPUs, which cannot be compiled for WebAssembly. Some of it is written as
+C intrinsics, and that part can. Each library uses the set that covers most of
+its hot functions:
+
+- **x264**: its MIPS MSA kernels, through `src/msa/msa.h`. x264 has no other
+  complete intrinsics set.
+- **libvpx**: its AArch64 NEON kernels, through Emscripten's `arm_neon.h`.
+- **FFmpeg**: its own WebAssembly code where it exists, and its MIPS MSA
+  kernels for the components listed in `build/patches/n9/wasm-msa.patch`.
+
+`src/msa/msa.h` implements the MSA intrinsics those kernels use on
+`wasm_simd128.h`. It is an include path, `/msa`, in the library builds.
+
+## FFmpeg patches
+
+- `wasm-msa.patch` builds the MSA kernels for `--arch=wasm`.
+- `wasm-swscale-vertical.patch` is FFmpeg pull request 27069 by Lucas Gelfond,
+  unchanged. Remove it when an FFmpeg release includes it.
+- `wasm-swscale-horizontal.patch` adds the 8-bit horizontal scaler to it.
+
+## Rules
+
+- SIMD must not change output. A kernel goes in only if it matches the C code
+  in the library's `checkasm`. HEVC motion compensation, HEVC intra prediction
+  and hpeldsp are out for this reason: their MSA versions support fewer block
+  heights than `checkasm` tests, or give different pixels.
+- `checkasm` does not cover everything. Also compare whole outputs with a core
+  from before the change: encoded files for the encoders, `-f framemd5` for the
+  decoders.
+- FFmpeg's `configure` turns a library's encoders off without an error when
+  they fail to link. Check that they are in the built core.
+- libvpx's dispatch generator assumes the newest Arm extensions unless each is
+  disabled, which `build/libvpx.sh` does.
+
+x264's kernels are for 8-bit video. 10-bit encodes still run the C code.
