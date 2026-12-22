@@ -125,9 +125,9 @@ async function main() {
     return core.exec(...args);
   };
   if (audioOnly) {
-    // Cover art is a video stream: audio decodes it through wrapped_avframe,
-    // audio-mux has no video encoder and needs -vn.
-    const nullArgs = preset === "audio" ? [] : ["-vn"];
+    // Cover art is a video stream: audio decodes it through wrapped_avframe.
+    // audio-mux has no encoders, so it can only streamcopy.
+    const nullArgs = preset === "audio" ? [] : ["-c", "copy"];
     if (run("-i", "audio.mp3", ...nullArgs, "-f", "null", "-") !== 0) problems.push("decode to null failed");
   } else {
     if (run("-i", "video.mp4", "-f", "null", "-") !== 0) problems.push("decode to null failed");
