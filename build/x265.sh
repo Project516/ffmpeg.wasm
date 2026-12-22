@@ -37,6 +37,36 @@ FLAGS_MAIN=(
 )
 
 cd source
+
+# x265 has no wasm code path. These NEON intrinsics files need no .S objects and
+# compile through Emscripten's arm_neon.h. filter-prim.cpp is left out: it adds
+# several megabytes to the core for little speed.
+sed -i '/= PFX(dct16_neon);/d' common/aarch64/dct-prim.cpp
+cat > common/wasm-neon.cpp <<'CPP'
+#include "aarch64/dct-prim.h"
+#include "aarch64/loopfilter-prim.h"
+#include "aarch64/pixel-prim.h"
+#include "aarch64/sao-prim.h"
+
+namespace X265_NS {
+void setupWasmPrimitives(EncoderPrimitives &p)
+{
+    setupPixelPrimitives_neon(p);
+    setupDCTPrimitives_neon(p);
+    setupLoopFilterPrimitives_neon(p);
+    setupSaoPrimitives_neon(p);
+}
+}
+CPP
+cat >> common/CMakeLists.txt <<'CMAKE'
+set(WASM_NEON wasm-neon.cpp aarch64/arm64-utils.cpp aarch64/dct-prim.cpp
+    aarch64/loopfilter-prim.cpp aarch64/pixel-prim.cpp aarch64/sao-prim.cpp)
+set_source_files_properties(${WASM_NEON} PROPERTIES COMPILE_FLAGS "-msimd128 -mfpu=neon -DHAVE_NEON=1")
+target_sources(common PRIVATE ${WASM_NEON})
+CMAKE
+sed -i 's/^\( *\)setupCPrimitives(primitives);/&\n\1void setupWasmPrimitives(EncoderPrimitives \&);\n\1setupWasmPrimitives(primitives);/' common/primitives.cpp
+grep -q 'setupWasmPrimitives(primitives);' common/primitives.cpp
+
 rm -rf build
 mkdir -p build
 cd build
