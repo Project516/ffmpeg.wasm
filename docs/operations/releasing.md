@@ -23,6 +23,9 @@ All six packages share one version.
    `git tag v<version> <sha> && git push origin v<version>`.
 
 The tag runs `.github/workflows/release.yml`. It runs CI, publishes every
-package to npm with provenance, and creates the GitHub release. Publishing
-uses npm trusted publishing, so there is no npm token: each package on
-npmjs.com trusts `release.yml` in this repository.
+package to npm with provenance, creates the GitHub release, and deploys the
+website. Merging the release PR does not deploy the website, because it loads
+the new cores from npm.
+
+Publishing uses npm trusted publishing, so there is no npm token: each package
+on npmjs.com trusts `release.yml` in this repository.
