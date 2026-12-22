@@ -333,6 +333,23 @@ describe(genName("helpers (probe(), transcode(), extractFrames())"), function ()
     }
   });
 
+  it("should read a File without copying it into the file system", async () => {
+    const { writeFile } = ffmpeg;
+    let writes = 0;
+    ffmpeg.writeFile = (...args) => {
+      writes++;
+      return writeFile(...args);
+    };
+    try {
+      const file = new File([video], "clip.mp4");
+      expect((await probe(ffmpeg, file)).format.format_name).to.include("mp4");
+      expect(await extractFrames(ffmpeg, file, { count: 2 })).to.have.lengthOf(2);
+    } finally {
+      ffmpeg.writeFile = writeFile;
+    }
+    expect(writes).to.equal(0);
+  });
+
   it("should transcode a Uint8Array and leave it usable", async () => {
     const out = await transcode(ffmpeg, video, { format: "avi" });
     expect(out.length).to.not.equal(0);

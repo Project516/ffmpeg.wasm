@@ -548,10 +548,17 @@ input from there. This does not stream input into ffmpeg.
 
 `probe()`, `transcode()` and `extractFrames()` cover common jobs without the
 `writeFile()`, `exec()` and `readFile()` steps. Each takes a loaded `FFmpeg`
-and a `File`, `Blob`, `URL` or `Uint8Array`. It writes the input into a
+and a `File`, `Blob`, `URL` or `Uint8Array`. It puts the input into a
 private directory of the virtual file system, runs ffmpeg, and removes
-everything it wrote, including when ffmpeg fails. They work with both cores
+everything it created, including when ffmpeg fails. They work with both cores
 and under Node.js. The existing `exec()` and file system calls are unchanged.
+
+In the browser, `probe()`, and `extractFrames()` with `count` or `duration`,
+mount a `File` or `Blob` input with [`WORKERFS`](#use-workerfs), so ffmpeg
+reads only the parts it needs and large files are quick. Other calls copy the
+whole input into memory first, because they usually read all of it and a
+mounted file is slower to read from start to end. Under Node.js, and with a
+core built without `WORKERFS`, every helper copies.
 
 ```js
 import { FFmpeg, probe, transcode, extractFrames } from '@project516/ffmpeg-wasm';
