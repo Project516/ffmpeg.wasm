@@ -17,7 +17,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- TypeScript knows what `readFile()` returns: a string for `"utf8"`, bytes otherwise. The bytes fit `new Blob([data])` without a cast.
+- TypeScript knows what `readFile()` returns: a string for `"utf8"`, bytes for `"binary"`, the default. The bytes fit `new Blob([data])` without a cast.
 - When FFmpeg aborts, such as on a failed assertion, the call rejects and the `FFmpeg` instance is unloaded, as after a trap. It used to resolve with a nonzero exit code and keep a core in an unknown state.
 - libtheora is 1.2.0 (was 1.1.1).
 - The cores are slightly smaller to download. The demuxers, muxers, CLI code and HarfBuzz are built for size.
