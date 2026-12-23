@@ -3,6 +3,7 @@ import type { Core } from "@site/src/components/SpeedChart";
 export const cores: Core[] = [
   {
     label: "JSPI",
+    before: "@ffmpeg/core 0.13.0",
     note: "The default in browsers and Node.js versions that have JSPI.",
     rows: [
       { name: "1080p H.264 to 720p VP9", before: [24069, 26528, 32044], after: [8770, 10094, 13417] },
@@ -17,6 +18,7 @@ export const cores: Core[] = [
   },
   {
     label: "Single-thread",
+    before: "@ffmpeg/core 0.13.0",
     note: "For browsers without JSPI. It needs no special page headers.",
     rows: [
       { name: "1080p H.264 to 720p VP9", before: [25357, 25776, 29119], after: [9907, 9927, 12832] },
@@ -31,7 +33,8 @@ export const cores: Core[] = [
   },
   {
     label: "Multithread",
-    note: "Needs a cross-origin isolated page. It used about a third less memory than @ffmpeg/core-mt. Times vary more between runs than on the other cores.",
+    before: "@ffmpeg/core-mt 0.13.0",
+    note: "Needs a cross-origin isolated page. 0.22.0 used about a third less memory. Times vary more between runs than on the other cores.",
     rows: [
       { name: "1080p H.264 to 720p VP9", before: [6578, 8821, 14802], after: [2925, 3061, 3762] },
       { name: "1080p H.264, decode and resize only", before: [1477, 1596, 1675], after: [549, 642, 680] },

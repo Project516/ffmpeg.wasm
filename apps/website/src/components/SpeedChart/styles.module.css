@@ -150,7 +150,6 @@
   color: var(--ifm-background-surface-color);
   font-size: 13px;
   line-height: 1.5;
-  pointer-events: none;
 }
 
 .row:hover .runs,

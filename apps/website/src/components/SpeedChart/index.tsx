@@ -4,6 +4,8 @@ import styles from "./styles.module.css";
 
 export type Core = {
   label: string;
+  /** The package this core is compared with. */
+  before: string;
   note: string;
   /** Milliseconds of every run, sorted. The bars show the median. */
   rows: { name: string; before: number[]; after: number[] }[];
@@ -11,7 +13,6 @@ export type Core = {
 
 type Props = {
   caption: string;
-  before: string;
   after: string;
   cores: Core[];
 };
@@ -20,9 +21,9 @@ const seconds = (ms: number) =>
   `${(ms / 1000).toFixed(ms < 995 ? 2 : 1)} s`;
 const median = (runs: number[]) => runs[Math.floor(runs.length / 2)];
 
-export default function SpeedChart({ caption, before, after, cores }: Props) {
+export default function SpeedChart({ caption, after, cores }: Props) {
   const [selected, setSelected] = useState(0);
-  const { note, rows } = cores[selected];
+  const { before, note, rows } = cores[selected];
   const longest = Math.max(
     ...rows.flatMap((row) => [median(row.before), median(row.after)])
   );
