@@ -13,6 +13,27 @@ const dockerfile = require("fs").readFileSync(
 const emscriptenVersion = dockerfile.match(/FROM emscripten\/emsdk:([^\s@]+)/)?.[1];
 if (!emscriptenVersion) throw new Error("Dockerfile has no emscripten/emsdk pin");
 
+// Docusaurus adds a runtime function to every bundle, the ffmpeg worker's
+// included. That bundle imports no modules, so webpack declares no
+// __webpack_require__ for it and the worker throws as it starts.
+const declareWorkerRequire = () => ({
+  name: "declare-worker-require",
+  configureWebpack: () => ({
+    plugins: [
+      {
+        apply: ({ hooks, webpack: { RuntimeGlobals } }) => {
+          hooks.thisCompilation.tap("declare-worker-require", (compilation) => {
+            compilation.hooks.additionalTreeRuntimeRequirements.tap(
+              "declare-worker-require",
+              (_chunk, requirements) => requirements.add(RuntimeGlobals.requireScope)
+            );
+          });
+        },
+      },
+    ],
+  }),
+});
+
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: "ffmpeg.wasm",
@@ -135,6 +156,7 @@ const config = {
       },
     }),
   plugins: [
+    declareWorkerRequire,
     [require.resolve('@easyops-cn/docusaurus-search-local'), {
       indexDocs: true,
       indexBlog: true,
