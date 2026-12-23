@@ -39,7 +39,7 @@ downloads a file, reports progress, and returns a local `blob:` URL:
 ```js
 import { toBlobURL } from '@project516/ffmpeg-wasm-util';
 
-const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.21.0/dist/umd';
+const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.22.0/dist/umd';
 const onDownload = ({ url, received, total }) => {
   console.log(url, total > 0 ? `${Math.round((received / total) * 100)} %` : `${received} bytes`);
 };

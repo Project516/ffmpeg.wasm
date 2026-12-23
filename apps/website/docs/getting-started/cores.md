@@ -54,7 +54,7 @@ A current Chrome, Firefox, Safari or Node.js has JSPI. An older Node.js may need
 host it yourself:
 
 ```ts
-const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-jspi@0.21.0/dist/umd'; // or your copy
+const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-jspi@0.22.0/dist/umd'; // or your copy
 await ffmpeg.load({
   coreURL: `${baseURL}/ffmpeg-core.js`,
   wasmURL: `${baseURL}/ffmpeg-core.wasm`,
@@ -93,7 +93,7 @@ must load through a same-origin URL, because it starts workers from that URL.
 ```js
 import { toBlobURL } from '@project516/ffmpeg-wasm-util';
 
-const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.21.0/dist/umd';
+const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.22.0/dist/umd';
 await ffmpeg.load({
   coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
   wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
@@ -132,7 +132,7 @@ function() {
     const messageRef = useRef(null);
 
     const load = async () => {
-        const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.21.0/dist/umd'
+        const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.22.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => {
             messageRef.current.textContent = message;
