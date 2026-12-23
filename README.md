@@ -52,7 +52,7 @@ Using Vite? It needs [one setting](https://project516.dev/ffmpeg.wasm/docs/getti
   page needs no COOP and COEP headers (the two HTTP headers that enable it).
 - Presets for building a smaller core.
 
-What it costs: the wasm files are 4 to 10 percent larger to download than
+What it costs: the wasm files are 3 to 9 percent larger to download than
 `@ffmpeg/core` 0.13.0 with brotli, and the wrapper is AGPL where upstream's is
 MIT.
 
