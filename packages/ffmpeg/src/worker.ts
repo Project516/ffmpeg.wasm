@@ -66,7 +66,7 @@ const importCore = async (url: string): Promise<string> => {
       // when web worker type is `module`.
       self.createFFmpegCore = (
         (await import(
-          /* @vite-ignore */ /* turbopackIgnore: true */ url
+          /* webpackIgnore: true */ /* @vite-ignore */ /* turbopackIgnore: true */ url
         )) as ImportedFFmpegCoreModuleFactory
       ).default;
 
@@ -179,9 +179,11 @@ const exec = ({
 const ffprobe = ({
   args,
   timeout = -1,
+  abortFlag,
 }: FFMessageExecData): Promise<ExitCode> =>
   queueCommand(async () => {
     ffmpeg.setTimeout(timeout);
+    if (abortFlag) ffmpeg.setAbortFlag(abortFlag);
     try {
       await ffmpeg.ffprobe(...args);
       return ffmpeg.ret;

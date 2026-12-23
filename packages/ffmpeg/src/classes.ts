@@ -258,6 +258,36 @@ export class FFmpeg {
     ) as Promise<IsFirst>;
   };
 
+  #run = (
+    type: typeof FFMessageType.EXEC | typeof FFMessageType.FFPROBE,
+    args: string[],
+    timeout: number,
+    signal?: AbortSignal
+  ): Promise<number> => {
+    // The worker is busy running the command, so the signal reaches it through
+    // shared memory the core polls. Without SharedArrayBuffer (pages that are
+    // not cross-origin isolated) an abort only rejects the promise.
+    const canShare =
+      typeof SharedArrayBuffer !== "undefined" &&
+      (globalThis.crossOriginIsolated ?? true);
+    const abortFlag =
+      signal && canShare ? new Int32Array(new SharedArrayBuffer(4)) : undefined;
+    const stop = () => {
+      if (abortFlag) Atomics.store(abortFlag, 0, 1);
+    };
+    signal?.addEventListener("abort", stop, { once: true });
+    return (
+      this.#send(
+        {
+          type,
+          data: { args, timeout, abortFlag },
+        },
+        undefined,
+        signal
+      ) as Promise<number>
+    ).finally(() => signal?.removeEventListener("abort", stop));
+  };
+
   /**
    * Execute ffmpeg command.
    *
@@ -295,30 +325,7 @@ export class FFmpeg {
      */
     timeout = -1,
     { signal }: FFMessageOptions = {}
-  ): Promise<number> => {
-    // The worker is busy running the command, so the signal reaches it through
-    // shared memory the core polls. Without SharedArrayBuffer (pages that are
-    // not cross-origin isolated) an abort only rejects the promise.
-    const canShare =
-      typeof SharedArrayBuffer !== "undefined" &&
-      (globalThis.crossOriginIsolated ?? true);
-    const abortFlag =
-      signal && canShare ? new Int32Array(new SharedArrayBuffer(4)) : undefined;
-    const stop = () => {
-      if (abortFlag) Atomics.store(abortFlag, 0, 1);
-    };
-    signal?.addEventListener("abort", stop, { once: true });
-    return (
-      this.#send(
-        {
-          type: FFMessageType.EXEC,
-          data: { args, timeout, abortFlag },
-        },
-        undefined,
-        signal
-      ) as Promise<number>
-    ).finally(() => signal?.removeEventListener("abort", stop));
-  };
+  ): Promise<number> => this.#run(FFMessageType.EXEC, args, timeout, signal);
 
   /**
    * Execute ffprobe command.
@@ -332,6 +339,9 @@ export class FFmpeg {
    * await ffmpeg.ffprobe(["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", "video.avi", "-o", "output.txt"]);
    * const data = ffmpeg.readFile("output.txt");
    * ```
+   *
+   * @remarks
+   * `signal` works as in exec().
    *
    * @returns `0` if no error, `!= 0` if timeout (1) or error.
    * @category FFmpeg
@@ -347,14 +357,7 @@ export class FFmpeg {
     timeout = -1,
     { signal }: FFMessageOptions = {}
   ): Promise<number> =>
-    this.#send(
-      {
-        type: FFMessageType.FFPROBE,
-        data: { args, timeout },
-      },
-      undefined,
-      signal
-    ) as Promise<number>;
+    this.#run(FFMessageType.FFPROBE, args, timeout, signal);
 
   /**
    * Terminate all ongoing API calls and terminate web worker.

@@ -1,64 +1,66 @@
 diff --git a/fftools/cmdutils.c b/fftools/cmdutils.c
-index 116988e..23da068 100644
+index 116988e..5b1c180 100644
 --- a/fftools/cmdutils.c
 +++ b/fftools/cmdutils.c
-@@ -29,6 +29,8 @@
-    Studio) will not omit unused inline functions and create undefined
-    references to libraries that are not being built. */
- 
-+#include <emscripten.h>
-+
- #include "config.h"
- #include "libavformat/avformat.h"
- #include "libswscale/swscale.h"
-@@ -57,6 +59,20 @@ AVDictionary *format_opts, *codec_opts;
+@@ -36,6 +36,7 @@
+ #include "libavutil/avassert.h"
+ #include "libavutil/avstring.h"
+ #include "libavutil/bprint.h"
++#include "libavutil/cpu.h"
+ #include "libavutil/display.h"
+ #include "libavutil/getenv_utf8.h"
+ #include "libavutil/mem.h"
+@@ -57,6 +58,17 @@ AVDictionary *format_opts, *codec_opts;
  
  int hide_banner = 0;
  
-+void wasm_exit(int code)
-+{
-+    EM_ASM({ Module.ret = $0; }, code);
-+    abort();
-+}
-+
 +void cmdutils_reset(void)
 +{
 +    hide_banner = 0;
 +    av_log_set_level(AV_LOG_INFO);
 +    av_log_set_flags(0);
 +    av_log_set_callback(av_log_default_callback);
++    av_max_alloc(INT_MAX);
++    av_force_cpu_flags(-1);
++    av_cpu_force_count(-1);
 +}
 +
  void uninit_opts(void)
  {
      av_dict_free(&swr_opts);
 diff --git a/fftools/cmdutils.h b/fftools/cmdutils.h
-index 85b468f..9ac4808 100644
+index 85b468f..ce9635e 100644
 --- a/fftools/cmdutils.h
 +++ b/fftools/cmdutils.h
-@@ -557,4 +557,20 @@ void dump_dictionary(void *ctx, const AVDictionary *m,
+@@ -37,12 +37,12 @@
+ /**
+  * program name, defined by the program for show_version().
+  */
+-extern const char program_name[];
++extern const char *program_name;
+ 
+ /**
+  * program birth year, defined by the program for show_banner()
+  */
+-extern const int program_birth_year;
++extern int program_birth_year;
+ 
+ extern AVDictionary *sws_dict;
+ extern AVDictionary *swr_opts;
+@@ -557,4 +557,11 @@ void dump_dictionary(void *ctx, const AVDictionary *m,
                       const char *name, const char *indent,
                       int log_level);
  
 +/*
-+ * ffmpeg.wasm runs ffmpeg()/ffprobe() as functions inside a long-lived
-+ * emscripten module instead of a process, so a bare exit() would tear down
-+ * the whole runtime. wasm_exit() stores the exit code where bind.js reads it
-+ * (Module.ret) and then aborts, which bind.js's exec()/ffprobe() wrappers
-+ * catch as a JS exception instead of letting it escape.
-+ */
-+void wasm_exit(int code);
-+
-+/*
-+ * Reset cmdutils.c's cross-program state (hide_banner and the log level,
-+ * flags and callback) so a later ffmpeg()/ffprobe() call in the same module
-+ * does not inherit it from an earlier one.
++ * Reset cmdutils.c's cross-program state (hide_banner and the libavutil
++ * settings that options change) so a later ffmpeg()/ffprobe() call in the
++ * same module does not inherit it from an earlier one.
 + */
 +void cmdutils_reset(void);
 +
  #endif /* FFTOOLS_CMDUTILS_H */
 diff --git a/fftools/ffmpeg.c b/fftools/ffmpeg.c
-index 186b549..aa2960c 100644
+index 186b549..dff9032 100644
 --- a/fftools/ffmpeg.c
 +++ b/fftools/ffmpeg.c
 @@ -32,6 +32,7 @@
@@ -77,16 +79,19 @@ index 186b549..aa2960c 100644
  #if CONFIG_MEDIACODEC
  #include "compat/android/binder.h"
  #endif
-@@ -155,7 +157,7 @@ sigterm_handler(int sig)
-         ret = write(2/*STDERR_FILENO*/, "Received > 3 system signals, hard exiting\n",
-                     strlen("Received > 3 system signals, hard exiting\n"));
-         if (ret < 0) { /* Do nothing */ };
--        exit(123);
-+        wasm_exit(123);
-     }
- }
+@@ -86,8 +88,9 @@
+ #include "ffmpeg_utils.h"
+ #include "graph/graphprint.h"
  
-@@ -583,6 +585,53 @@ void update_benchmark(const char *fmt, ...)
+-const char program_name[] = "ffmpeg";
+-const int program_birth_year = 2000;
++/* Set by ffmpeg() and ffprobe(), which share one module. */
++const char *program_name = "ffmpeg";
++int program_birth_year = 2000;
+ 
+ FILE *vstats_file;
+ 
+@@ -583,6 +586,56 @@ void update_benchmark(const char *fmt, ...)
      }
  }
  
@@ -137,10 +142,22 @@ index 186b549..aa2960c 100644
 +    send_progress(progress, (double)pts);
 +}
 +
++static int64_t report_last_time = -1;
++static int first_report = 1;
++
  static void print_report(int is_last_report, int64_t timer_start, int64_t cur_time, int64_t pts)
  {
      AVBPrint buf, buf_script;
-@@ -599,9 +648,6 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
+@@ -590,8 +643,6 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
+     int vid;
+     double bitrate;
+     double speed;
+-    static int64_t last_time = -1;
+-    static int first_report = 1;
+     uint64_t nb_frames_dup = 0, nb_frames_drop = 0;
+     int mins, secs, ms, us;
+     int64_t hours;
+@@ -599,19 +650,29 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
      int ret;
      float t;
  
@@ -148,12 +165,17 @@ index 186b549..aa2960c 100644
 -        return;
 -
      if (!is_last_report) {
-         if (last_time == -1) {
-             last_time = cur_time;
-@@ -610,8 +656,21 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
+-        if (last_time == -1) {
+-            last_time = cur_time;
++        if (report_last_time == -1) {
++            report_last_time = cur_time;
+         }
+-        if (((cur_time - last_time) < stats_period && !first_report) ||
++        if (((cur_time - report_last_time) < stats_period && !first_report) ||
              (first_report && atomic_load(&nb_output_dumped) < nb_output_files))
              return;
-         last_time = cur_time;
+-        last_time = cur_time;
++        report_last_time = cur_time;
 +        first_report = 0;
 +    }
 +
@@ -172,7 +194,7 @@ index 186b549..aa2960c 100644
      t = (cur_time-timer_start) / 1000000.0;
  
      vid = 0;
-@@ -649,13 +708,6 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
+@@ -649,13 +710,6 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
          }
      }
  
@@ -186,7 +208,7 @@ index 186b549..aa2960c 100644
      us    = FFABS64U(pts) % AV_TIME_BASE;
      secs  = FFABS64U(pts) / AV_TIME_BASE % 60;
      mins  = FFABS64U(pts) / AV_TIME_BASE / 60 % 60;
-@@ -718,7 +770,9 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
+@@ -718,7 +772,9 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
      av_bprintf(&buf, " elapsed=%"PRId64":%02d:%02d.%02d", hours, mins, secs, ms / 10);
  
      if (print_stats || is_last_report) {
@@ -197,7 +219,7 @@ index 186b549..aa2960c 100644
          if (print_stats==1 && AV_LOG_INFO > av_log_get_level()) {
              fprintf(stderr, "%s    %c", buf.str, end);
          } else
-@@ -741,8 +795,6 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
+@@ -741,8 +797,6 @@ static void print_report(int is_last_report, int64_t timer_start, int64_t cur_ti
                         "Error closing progress log, loss of information possible: %s\n", av_err2str(ret));
          }
      }
@@ -206,7 +228,7 @@ index 186b549..aa2960c 100644
  }
  
  static void print_stream_maps(void)
-@@ -917,9 +969,27 @@ static int transcode(Scheduler *sch)
+@@ -917,9 +971,27 @@ static int transcode(Scheduler *sch)
  
      timer_start = av_gettime_relative();
  
@@ -235,7 +257,7 @@ index 186b549..aa2960c 100644
          if (received_nb_signals)
              break;
  
-@@ -945,6 +1015,12 @@ static int transcode(Scheduler *sch)
+@@ -945,6 +1017,12 @@ static int transcode(Scheduler *sch)
      /* dump report by using the first video and audio streams */
      print_report(1, timer_start, av_gettime_relative(), transcode_ts);
  
@@ -248,7 +270,7 @@ index 186b549..aa2960c 100644
      return ret;
  }
  
-@@ -992,13 +1068,55 @@ static int64_t getmaxrss(void)
+@@ -992,13 +1070,63 @@ static int64_t getmaxrss(void)
  #endif
  }
  
@@ -264,6 +286,14 @@ index 186b549..aa2960c 100644
 + */
 +static void init_globals(void)
 +{
++    program_name = "ffmpeg";
++    program_birth_year = 2000;
++    /* ffmpeg_cleanup() closed it. */
++    vstats_file = NULL;
++    /* Still open if the last command failed before its final report. */
++    avio_closep(&progress_avio);
++    report_last_time = -1;
++    first_report = 1;
 +    received_sigterm = 0;
 +    received_nb_signals = 0;
 +    atomic_store(&transcode_init_done, 0);
@@ -305,7 +335,7 @@ index 186b549..aa2960c 100644
      init_dynload();
  
      setvbuf(stderr,NULL,_IONBF,0); /* win32 runtime needs this */
-@@ -1068,5 +1186,10 @@ finish:
+@@ -1068,5 +1196,10 @@ finish:
      av_log(NULL, AV_LOG_VERBOSE, "\n");
      av_log(NULL, AV_LOG_VERBOSE, "Exiting with exit code %d\n", ret);
  
@@ -405,10 +435,18 @@ index 265bfba..855cc58 100644
  // to func_arg() for global options
  typedef struct GlobalOptionsContext {
 diff --git a/fftools/ffprobe.c b/fftools/ffprobe.c
-index 0f71c3e..34cc07f 100644
+index 0f71c3e..baa6828 100644
 --- a/fftools/ffprobe.c
 +++ b/fftools/ffprobe.c
-@@ -71,6 +71,7 @@
+@@ -57,6 +57,7 @@
+ #include "libavutil/intreadwrite.h"
+ #include "libavutil/mathematics.h"
+ #include "libavutil/parseutils.h"
++#include "libavutil/time.h"
+ #include "libavutil/timecode.h"
+ #include "libavutil/timestamp.h"
+ #include "libavdevice/avdevice.h"
+@@ -71,6 +72,7 @@
  #include "opt_common.h"
  
  #include "libavutil/thread.h"
@@ -416,19 +454,50 @@ index 0f71c3e..34cc07f 100644
  
  // attached as opaque_ref to packets/frames
  typedef struct FrameData {
-@@ -91,8 +92,8 @@ typedef struct InputFile {
+@@ -91,9 +93,6 @@ typedef struct InputFile {
      int       nb_streams;
  } InputFile;
  
 -const char program_name[] = "ffprobe";
 -const int program_birth_year = 2007;
-+const char program_name_ffprobe[] = "ffprobe";
-+const int program_birth_year_ffprobe = 2007;
- 
+-
  static int do_analyze_frames = 0;
  static int do_bitexact = 0;
-@@ -2774,8 +2775,10 @@ static int open_input_file(InputFile *ifile, const char *filename,
+ static int do_count_frames = 0;
+@@ -1807,6 +1806,19 @@ static void log_read_interval(const ReadInterval *interval, void *log_ctx, int l
+     av_log(log_ctx, log_level, "\n");
+ }
+ 
++/* In ffmpeg.c. */
++int is_timeout(int64_t elapsed_ms);
++static int64_t probe_start;
++static int probe_timed_out;
++
++/* Also the demuxer's interrupt callback, so opening a file can be stopped. */
++static int check_timeout(void *ctx)
++{
++    if (!probe_timed_out)
++        probe_timed_out = is_timeout((av_gettime_relative() - probe_start) / 1000);
++    return probe_timed_out;
++}
++
+ static int read_interval_packets(AVTextFormatContext *tfc, InputFile *ifile,
+                                  const ReadInterval *interval, int64_t *cur_ts)
+ {
+@@ -1854,7 +1866,7 @@ static int read_interval_packets(AVTextFormatContext *tfc, InputFile *ifile,
+         ret = AVERROR(ENOMEM);
+         goto end;
+     }
+-    while (!av_read_frame(fmt_ctx, pkt)) {
++    while (!check_timeout(NULL) && !av_read_frame(fmt_ctx, pkt)) {
+         if (fmt_ctx->nb_streams > nb_streams) {
+             REALLOCZ_ARRAY_STREAM(nb_streams_frames,  nb_streams, fmt_ctx->nb_streams);
+             REALLOCZ_ARRAY_STREAM(nb_streams_packets, nb_streams, fmt_ctx->nb_streams);
+@@ -2772,10 +2784,13 @@ static int open_input_file(InputFile *ifile, const char *filename,
+     fmt_ctx = avformat_alloc_context();
+     if (!fmt_ctx)
          return AVERROR(ENOMEM);
++    fmt_ctx->interrupt_callback.callback = check_timeout;
  
      err = set_decoders(fmt_ctx);
 -    if (err < 0)
@@ -439,7 +508,7 @@ index 0f71c3e..34cc07f 100644
      if (!av_dict_get(format_opts, "scan_all_pmts", NULL, AV_DICT_MATCH_CASE)) {
          av_dict_set(&format_opts, "scan_all_pmts", "1", AV_DICT_DONT_OVERWRITE);
          scan_all_pmts_set = 1;
-@@ -2819,7 +2822,7 @@ static int open_input_file(InputFile *ifile, const char *filename,
+@@ -2819,7 +2834,7 @@ static int open_input_file(InputFile *ifile, const char *filename,
  
      ifile->streams = av_calloc(fmt_ctx->nb_streams, sizeof(*ifile->streams));
      if (!ifile->streams)
@@ -448,7 +517,7 @@ index 0f71c3e..34cc07f 100644
      ifile->nb_streams = fmt_ctx->nb_streams;
  
      /* bind a decoder to each input stream */
-@@ -2840,15 +2843,19 @@ static int open_input_file(InputFile *ifile, const char *filename,
+@@ -2840,15 +2855,19 @@ static int open_input_file(InputFile *ifile, const char *filename,
              err = filter_codec_opts(codec_opts, stream->codecpar->codec_id,
                                      fmt_ctx, stream, codec, &opts, NULL);
              if (err < 0)
@@ -473,7 +542,7 @@ index 0f71c3e..34cc07f 100644
  
              if (do_show_log) {
                  // For logging it is needed to disable at least frame threads as otherwise
-@@ -2864,14 +2871,17 @@ static int open_input_file(InputFile *ifile, const char *filename,
+@@ -2864,14 +2883,17 @@ static int open_input_file(InputFile *ifile, const char *filename,
              if (avcodec_open2(ist->dec_ctx, codec, &opts) < 0) {
                  av_log(NULL, AV_LOG_WARNING, "Could not open codec for input stream %d\n",
                         stream->index);
@@ -492,25 +561,7 @@ index 0f71c3e..34cc07f 100644
          }
      }
  
-@@ -2990,7 +3000,7 @@ end:
- static void show_usage(void)
- {
-     av_log(NULL, AV_LOG_INFO, "Simple multimedia streams analyzer\n");
--    av_log(NULL, AV_LOG_INFO, "usage: %s [OPTIONS] INPUT_FILE\n", program_name);
-+    av_log(NULL, AV_LOG_INFO, "usage: %s [OPTIONS] INPUT_FILE\n", program_name_ffprobe);
-     av_log(NULL, AV_LOG_INFO, "\n");
- }
- 
-@@ -3002,7 +3012,7 @@ static void ffprobe_show_program_version(AVTextFormatContext *tfc)
-     avtext_print_section_header(tfc, NULL, SECTION_ID_PROGRAM_VERSION);
-     print_str("version", FFMPEG_VERSION);
-     print_fmt("copyright", "Copyright (c) %d-%d the FFmpeg developers",
--              program_birth_year, CONFIG_THIS_YEAR);
-+              program_birth_year_ffprobe, CONFIG_THIS_YEAR);
-     print_str("compiler_ident", CC_IDENT);
-     print_str("configuration", FFMPEG_CONFIGURATION);
-     avtext_print_section_footer(tfc);
-@@ -3251,7 +3261,15 @@ static int opt_print_filename(void *optctx, const char *opt, const char *arg)
+@@ -3251,7 +3273,15 @@ static int opt_print_filename(void *optctx, const char *opt, const char *arg)
      return print_input_filename ? 0 : AVERROR(ENOMEM);
  }
  
@@ -527,7 +578,7 @@ index 0f71c3e..34cc07f 100644
  {
      av_log_set_callback(log_callback_help);
      show_usage();
-@@ -3578,7 +3596,100 @@ static inline int check_section_show_entries(int section_id, int require_explici
+@@ -3578,7 +3608,105 @@ static inline int check_section_show_entries(int section_id, int require_explici
              do_show_##varname = 1;                                      \
      } while (0)
  
@@ -542,6 +593,11 @@ index 0f71c3e..34cc07f 100644
 + */
 +static void ffprobe_reset(void)
 +{
++    program_name = "ffprobe";
++    program_birth_year = 2007;
++    probe_start = av_gettime_relative();
++    probe_timed_out = 0;
++
 +    do_analyze_frames = 0;
 +    do_bitexact = 0;
 +    do_count_frames = 0;
@@ -629,7 +685,7 @@ index 0f71c3e..34cc07f 100644
  {
      const AVTextFormatter *f;
      AVTextFormatContext *tctx;
-@@ -3588,6 +3699,8 @@ int main(int argc, char **argv)
+@@ -3588,6 +3716,8 @@ int main(int argc, char **argv)
      int ret, input_ret;
      AVTextFormatDataDump data_dump_format_id = AV_TEXTFORMAT_DATADUMP_XXD;
  
@@ -638,21 +694,12 @@ index 0f71c3e..34cc07f 100644
      init_dynload();
  
      setvbuf(stderr, NULL, _IONBF, 0); /* win32 runtime needs this */
-@@ -3724,7 +3837,7 @@ int main(int argc, char **argv)
-              (!do_show_program_version && !do_show_library_versions && !do_show_pixel_formats))) {
-             show_usage();
-             av_log(NULL, AV_LOG_ERROR, "You have to specify one input file.\n");
--            av_log(NULL, AV_LOG_ERROR, "Use -h to get full help or, even better, run 'man %s'.\n", program_name);
-+            av_log(NULL, AV_LOG_ERROR, "Use -h to get full help or, even better, run 'man %s'.\n", program_name_ffprobe);
-             ret = AVERROR(EINVAL);
-         } else if (input_filename) {
-             ret = probe_file(tctx, input_filename, print_input_filename);
-@@ -3760,5 +3873,10 @@ end:
+@@ -3760,5 +3890,10 @@ end:
  
      avformat_network_deinit();
  
 -    return ret < 0;
-+    ret = ret < 0;
++    ret = probe_timed_out || ret < 0;
 +
 +    /* bind.js's exec() reads Module.ret after calling _ffprobe(). */
 +    EM_ASM({ Module.ret = $0; }, ret);

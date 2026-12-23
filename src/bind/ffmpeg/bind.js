@@ -54,7 +54,9 @@ Module["onAbort"] = (what) => {
  * Functions
  */
 
-function stringToPtr(str) {
+function stringToPtr(value) {
+  // Without this a number becomes an empty argument.
+  const str = String(value);
   const len = Module["lengthBytesUTF8"](str) + 1;
   const ptr = Module["_malloc"](len);
   Module["stringToUTF8"](str, ptr, len);
@@ -118,9 +120,6 @@ function runCommand(fn, args) {
     if (argvPtr) freeArgs(argc, argvPtr);
     stackRestore(sp);
   };
-  const ignoreAbort = (e) => {
-    if (!e.message.startsWith("Aborted")) throw e;
-  };
   let call;
   try {
     argvPtr = stringsToPtr(args);
@@ -131,8 +130,9 @@ function runCommand(fn, args) {
     call = Module[fn](argc, argvPtr);
   } catch (e) {
     cleanUp();
-    ignoreAbort(e);
-    return Module["ret"];
+    // What Emscripten throws here on the multithread core when a thread traps.
+    if (e === "unwind") throw new WebAssembly.RuntimeError("a thread crashed");
+    throw e;
   }
   if (!(call instanceof Promise)) {
     cleanUp();
@@ -143,9 +143,13 @@ function runCommand(fn, args) {
   const threadFailed = new Promise((_, reject) => {
     Module["pfiberFail"] = reject;
   });
+  // Read ret in the same step as cleanUp(), which lets the next command start.
   return Promise.race([call, threadFailed]).then(
     () => (cleanUp(), Module["ret"]),
-    (e) => (cleanUp(), ignoreAbort(e), Module["ret"])
+    (e) => {
+      cleanUp();
+      throw e;
+    }
   );
 }
 

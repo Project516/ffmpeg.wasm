@@ -489,7 +489,8 @@ next call. The command's own exit code is `1`, but the promise has already
 rejected, so you do not see it. Without `SharedArrayBuffer`, such as the
 single-thread core on a page that is not cross-origin isolated, the command
 keeps running in the worker, and later calls wait for it to finish. `ffprobe()`
-accepts a signal but, like its `timeout`, does not stop a running command.
+behaves the same way. A `timeout` stops either one without
+`SharedArrayBuffer`.
 
 ```ts
 const controller = new AbortController();
@@ -500,13 +501,11 @@ await running.catch((e) => e.name); // "AbortError"
 
 ## Recover from a core crash
 
-If the core traps (a wasm `RuntimeError`) during a call, that call rejects
+If the core traps or aborts (a wasm `RuntimeError`) during a call, that call rejects
 with the error, every pending call rejects, and the instance is unloaded.
 `ffmpeg.loaded` is `false` and later calls reject with a "not loaded" error.
-The core's memory may be corrupt after a trap, so call `load()` to start a
-new one. An `abort()` inside FFmpeg during `exec()` or `ffprobe()` is not
-treated as a trap. The call resolves with a nonzero exit code and the core
-stays loaded.
+The core's memory may be corrupt after that, so call `load()` to start a
+new one.
 
 ```ts
 try {
@@ -682,7 +681,7 @@ return a Promise instead of a number, so `await` them.
 - Abort and `timeout` work, in Node.js and in Chromium, Firefox and WebKit
   tests, and they behave as on the other cores. FFmpeg checks for them in its
   transcode loop, so a command stuck inside one decoder call, or before the
-  loop starts, does not stop. `ffprobe()` does not stop. An abort needs
+  loop starts, does not stop. `ffprobe()` checks between packets. An abort needs
   `SharedArrayBuffer`, as on the other cores.
 - When all threads wait for I/O the scheduler spins on the clock instead of
   waiting on a timer, so it can use a full CPU core while idle. The Asyncify

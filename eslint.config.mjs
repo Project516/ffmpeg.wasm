@@ -20,6 +20,7 @@ export default [
         FFMPEG_TYPE: true,
         FFmpegWASM: true,
         VIDEO_1S_MP4: true,
+        BOX_TTF: true,
         b64ToUint8Array: true,
         createFFmpegCore: true,
         expect: true,

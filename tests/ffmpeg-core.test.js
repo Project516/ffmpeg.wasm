@@ -138,12 +138,80 @@ describe(genName("exec() after a zimg exception"), () => {
   });
 });
 
+describe(genName("encoders and filters from libraries"), () => {
+  beforeEach(reset);
+
+  const video = ["-f", "lavfi", "-i", "testsrc2=d=0.3:s=64x48:r=10", "-pix_fmt", "yuv420p"];
+  const audio = ["-f", "lavfi", "-i", "sine=d=0.3"];
+  const video444 = [...video.slice(0, -1), "yuv444p"];
+  for (const [encoder, input, file] of [
+    ["libx264", video, "e.mp4"],
+    ["libx265", video, "e.mp4"],
+    ["libvpx", video, "e.webm"],
+    ["libvpx-vp9", video, "e.webm"],
+    ["libtheora", video, "e.ogv"],
+    ["libtheora", video444, "e.ogv"],
+    ["libwebp", video, "e.webp"],
+    ["libmp3lame", audio, "e.mp3"],
+    ["libopus", audio, "e.ogg"],
+    ["libvorbis", audio, "e.ogg"],
+  ]) {
+    const name = input === video444 ? `${encoder} in 4:4:4` : encoder;
+    it(`should encode with ${name} and decode the result`, () => {
+      const type = input === audio ? "-c:a" : "-c:v";
+      expect(core.exec(...input, type, encoder, file)).to.equal(0);
+      expect(core.exec("-xerror", "-i", file, "-f", "null", "-")).to.equal(0);
+      core.FS.unlink(file);
+    });
+  }
+
+  it("should draw text", () => {
+    core.FS.writeFile("box.ttf", b64ToUint8Array(BOX_TTF));
+    const draw = (text) => {
+      expect(
+        core.exec(
+          "-f", "lavfi", "-i", "color=black:s=64x48", "-frames:v", "1",
+          "-vf", `drawtext=fontfile=box.ttf:text=${text}:fontsize=40:fontcolor=white`,
+          "-pix_fmt", "gray", "-f", "rawvideo", "text.gray"
+        )
+      ).to.equal(0);
+      const white = core.FS.readFile("text.gray").filter((value) => value > 200).length;
+      core.FS.unlink("text.gray");
+      return white;
+    };
+    const one = draw("A");
+    expect(one).to.be.greaterThan(100);
+    expect(draw("AA")).to.be.greaterThan(one * 1.5);
+    core.FS.unlink("box.ttf");
+  });
+});
+
+describe(genName("ffprobe() timeout"), () => {
+  beforeEach(reset);
+
+  it("should stop reading packets, then probe again", () => {
+    core.setTimeout(50);
+    // Would never end on its own.
+    expect(
+      core.ffprobe("-f", "lavfi", "-count_packets", "-show_streams", "testsrc=s=16x16")
+    ).to.equal(1);
+    core.reset();
+    expect(probe("video.mp4").streams).to.have.lengthOf(1);
+  });
+});
+
 describe(genName("exec() argv"), () => {
   beforeEach(reset);
 
   // ffmpeg reads argv[argc] when the last argument is an option, so it must be
   // NULL. Fill every allocation exec() makes with a bad pointer to catch a
   // missing terminator, which otherwise depends on what the heap held before.
+  it("should accept a number as an argument", () => {
+    expect(
+      core.exec("-f", "lavfi", "-t", 0.1, "-i", "testsrc=s=16x16", "-f", "null", "-")
+    ).to.equal(0);
+  });
+
   it("should end argv with NULL", () => {
     const malloc = core._malloc;
     core._malloc = (size) => {
@@ -250,6 +318,41 @@ describe(genName("state between calls"), () => {
     expect(core.exec("-i", "video.mp4", "loud.avi")).to.equal(0);
     core.FS.unlink("loud.avi");
     expect(logs.length).to.not.equal(0);
+  });
+
+  it("should run again after -vstats_file", () => {
+    for (let i = 0; i < 3; i++) {
+      expect(core.exec("-i", "video.mp4", "-vstats_file", "vstats.log", "video.avi")).to.equal(0);
+      expect(core.exec("-i", "video.mp4", "video.avi")).to.equal(0);
+    }
+    core.FS.unlink("vstats.log");
+    core.FS.unlink("video.avi");
+  });
+
+  it("should not write to the -progress file of an earlier exec that failed", () => {
+    expect(
+      core.exec("-progress", "progress.log", "-i", "video.mp4", "-c:v", "no-such-encoder", "bad.mp4")
+    ).to.not.equal(0);
+    const size = core.FS.stat("progress.log").size;
+    expect(core.exec("-i", "video.mp4", "video.avi")).to.equal(0);
+    expect(core.FS.stat("progress.log").size).to.equal(size);
+    core.FS.unlink("progress.log");
+    core.FS.unlink("video.avi");
+  });
+
+  it("should not keep -max_alloc", () => {
+    core.exec("-max_alloc", "1000", "-i", "video.mp4", "-f", "null", "-");
+    expect(core.exec("-i", "video.mp4", "video.avi")).to.equal(0);
+    core.FS.unlink("video.avi");
+  });
+
+  it("should name the program that runs", () => {
+    const logs = [];
+    core.setLogger(({ message }) => logs.push(message));
+    core.ffprobe("-version");
+    core.exec("-version");
+    const names = logs.filter((line) => / version /.test(line)).map((line) => line.split(" ")[0]);
+    expect(names).to.deep.equal(["ffprobe", "ffmpeg"]);
   });
 
   it("should not keep -show_entries in a later ffprobe", () => {

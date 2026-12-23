@@ -8,6 +8,12 @@ CONF_FLAGS=(
   --enable-shared=no                                  # not to build shared library
   --without-harfbuzz                                  # disable harfbuzz as incompatible
 )
+
+# FreeType only uses pthreads for debug logging. Its -pthread link flag would
+# reach the programs HarfBuzz builds, which a single-thread build cannot link.
+if [[ "$FFMPEG_ST" == "yes" ]]; then
+  sed -i 's#\[have_pthread=yes\]#[have_pthread=no]#' builds/unix/configure.raw
+fi
 emconfigure ./autogen.sh
 emconfigure ./configure "${CONF_FLAGS[@]}"
 # build apinames manually to prevent it built by emcc
