@@ -80,6 +80,8 @@ This does not stream into FFmpeg. The file is still stored in memory, and
 
 ## Stream the output {#stream-the-output}
 
+`createOutputStream()` is available from 0.22.0.
+
 Read a file while FFmpeg is still writing it, for example to save it to disk or
 upload it. Memory use stays low as long as you read as fast as FFmpeg writes.
 
@@ -111,6 +113,8 @@ if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
 - The stream can end normally after a failed command, so check the exit code.
 
 ## Read part of a remote file {#read-a-remote-file}
+
+`linkURL()` is available from 0.22.0.
 
 Take a frame or a short clip from a long video on a server, without downloading
 all of it:
