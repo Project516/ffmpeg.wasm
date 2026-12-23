@@ -1,20 +1,16 @@
 # FATE and benchmarks
 
+This page explains where the numbers on
+[FATE and benchmark results](./results.md) come from. FATE is FFmpeg's own test
+suite. You do not need this page to use ffmpeg.wasm.
+
 CI tests the st, mt and jspi cores against FFmpeg's own test suite (FATE) and
 times them against native FFmpeg. The idea and the pass/fail/skip and
 wasm/native ratio framing come from
 [wasmpeg](https://github.com/wasmpeg/wasmpeg)'s `COMPAT.md` and
 `CORRECTNESS.md` (LGPL-2.1-or-later).
 
-The current numbers are on [FATE and benchmark results](./results.md). They
-are refreshed at each release.
-
-FATE and the benchmark run on pull requests and pushes that change a core or
-the FATE and benchmark scripts. Pull requests use the full subset and pushes
-to master the fast subset. They are not required checks, and a failing FATE
-test does not fail them. The `baseline-check` job compares each run with the
-committed baseline and fails on a regression, so a change that breaks a
-passing test shows on the pull request.
+The numbers are refreshed at each release.
 
 ## Compatibility (FATE)
 
@@ -81,22 +77,8 @@ not a build of the pinned FFmpeg tag. The run log records its version.
 
 ## Regression detection
 
-`baseline/fate.json` records which tests passed, failed and were skipped,
-per core and subset. `baseline/bench.json` records each core's median
-wasm/native time ratio and peak memory per benchmark case.
-`scripts/baseline/check.mjs` compares a run with them. It fails when:
-
-- a FATE test that passed in the baseline fails, or a core's results are
-  missing;
-- a benchmark case has no successful run, or its time ratio or peak memory is
-  more than 50% above the baseline.
-
-It warns, without failing, when a passing test is skipped or not run, when a
-benchmark metric is more than 20% above the baseline, and when a case or
-core is not in the baseline yet. The benchmark compares the ratio to native,
-not milliseconds, so a faster or slower runner moves both sides. Native
-FFmpeg takes about 100 ms in these cases and the timer resolves 10 ms, so the
-failure threshold is wide on purpose.
+CI compares each run with a committed baseline, and fails a pull request that
+breaks a passing test or makes a benchmark much slower or larger.
 
 ## Where the results are
 

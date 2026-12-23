@@ -1,0 +1,77 @@
+# Big files
+
+Use this page when a file is too large to copy into memory, or arrives in
+pieces.
+
+Mount a `File` with `WORKERFS`. FFmpeg then reads the parts it needs, without a
+copy:
+
+```ts
+import { FFFSType } from '@project516/ffmpeg-wasm';
+
+await ffmpeg.createDir('/input');
+await ffmpeg.mount(FFFSType.WORKERFS, { files: [file] }, '/input');
+const code = await ffmpeg.exec(['-i', `/input/${file.name}`, 'output.mp4']);
+await ffmpeg.unmount('/input');
+if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
+```
+
+## Good to know
+
+- **There is a size limit.** FFmpeg's memory is capped at 4 GB in every core.
+  The single-thread core starts at 48 MB and grows. The multithread core starts
+  at 1 GB. A file copied in with `writeFile()` also needs room in the browser's
+  memory, so large files fail well before 4 GB on low-memory devices.
+- **The output still lives in memory.** `WORKERFS` only helps with the input.
+- **Mounting is not always faster.** Mount when the command reads part of the
+  file, such as a probe or a short clip. When it reads the whole file,
+  `writeFile()` is faster, and mounting saves memory.
+- **`WORKERFS` is for browsers.** It reads `File` and `Blob` objects.
+
+## Use WORKERFS {#use-workerfs}
+
+The mount is read-only, so write outputs outside it. For a `Blob` that is not a
+`File`, give it a name:
+
+```ts
+await ffmpeg.mount(FFFSType.WORKERFS, { blobs: [{ name: 'input.mp4', data: blob }] }, '/input');
+```
+
+In the browser, `probe()`, and `extractFrames()` with `count` or `duration`,
+mount a `File` or `Blob` for you. Other helper calls copy the whole input into
+memory first, because they usually read all of it. Under Node.js, and with a
+core built without `WORKERFS`, every helper copies.
+
+## Read and write files in chunks {#read-and-write-files-in-chunks}
+
+Write a large file as it arrives, so your page never holds it in one array:
+
+```ts
+const response = await fetch('video.mp4');
+if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
+
+const fd = await ffmpeg.open('input.mp4', 'w');
+const reader = response.body.getReader();
+for (;;) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  await ffmpeg.write(fd, value);
+}
+await ffmpeg.close(fd);
+```
+
+This does not stream into FFmpeg. The file is still stored in memory, and
+`exec()` reads it after it is complete.
+
+- `open(path, flags)` takes Node.js-style flags (`"r"`, `"r+"`, `"w"`, `"w+"`,
+  `"a"`, `"a+"`) and resolves to a file descriptor, a number that stands for the
+  open file.
+- `read(fd, length, position?)` resolves to up to `length` bytes, and to an
+  empty array at the end of the file. Without `position` it continues from the
+  last read or write. With `position` the file offset does not move.
+- `write(fd, data, position?)` resolves to the number of bytes written. The
+  offset moves as for `read()`. On a file opened with `"a"` or `"a+"`, every
+  write first moves to the end, so a write without `position` appends. Like
+  `writeFile()`, it empties `data` unless you pass `{ transfer: false }` as the
+  last argument.
+- `close(fd)` releases the descriptor. Using it afterwards rejects.

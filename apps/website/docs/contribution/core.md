@@ -1,5 +1,8 @@
 # Build your own core
 
+Most people do not need this. Build a core when you want a smaller download or
+different codecs. The core is FFmpeg compiled to WebAssembly.
+
 Building a core needs Docker with Buildx and `make`. Run the targets from
 the repository root:
 
@@ -34,3 +37,12 @@ The library stages in the `Dockerfile` build for every preset. To skip one,
 remove its builder stage and its `COPY --from=...` line in `ffmpeg-base`.
 [Issue #866](https://github.com/ffmpegwasm/ffmpeg.wasm/issues/866) in the
 original project shows a minimal build of about 5 MB.
+
+## Background reading
+
+These posts cover the basics of compiling FFmpeg to WebAssembly. They are
+outdated but still useful:
+[part 1](https://jeromewu.github.io/build-ffmpeg-webassembly-version-part-1-preparation/),
+[part 2](https://jeromewu.github.io/build-ffmpeg-webassembly-version-part-2-compile-with-emscripten/),
+[part 3](https://jeromewu.github.io/build-ffmpeg-webassembly-version-part-3-v0.1/),
+[part 4](https://jeromewu.github.io/build-ffmpeg-webassembly-version-part-4-v0.2/).

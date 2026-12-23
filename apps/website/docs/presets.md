@@ -2,9 +2,19 @@
 
 A preset decides which FFmpeg components and external libraries a core build
 includes. The published `core`, `core-mt` and `core-jspi` packages are built
-with `full`, and [`core-audio`](/docs/getting-started/installation#audio-only-core)
+with `full`, and [`core-audio`](/docs/getting-started/cores#audio-only-core)
 with `audio`. The other presets are for people who build their own core and
 want a smaller download.
+
+A core is FFmpeg compiled to WebAssembly. To build a smaller one:
+
+```bash
+make prd PRESET=web
+```
+
+A smaller core fails on a command that needs something it left out, for example
+`Unknown encoder 'libx265'`, or an error for a missing filter. Check the table
+before you file a bug.
 
 | preset | contents |
 | --- | --- |
@@ -32,18 +42,10 @@ in its job summary, so a change that moves them shows up in a pull request.
 
 ```bash
 make prd PRESET=web          # single-thread
-make prd-mt PRESET=web       # multi-thread
+make prd-mt PRESET=web       # multithread
 ```
 
-`PRESET` defaults to `full`. The library stages in the `Dockerfile` (x264,
-x265 and the rest) build for every preset, and the preset only changes what
-FFmpeg enables and what the core links, so the first build of a small preset
-is as slow as a full one. Later builds reuse the cached library layers.
-
-CI builds the smaller presets for the single-thread and multithread cores, checks that each core has the
-codecs its preset lists and none that it leaves out, and runs a short decode
-and encode, plus an AV1 decode for the video presets.
-
-A smaller core fails on a command that needs a component it left out, for
-example `Unknown encoder 'libx265'` or `Unrecognized option` for a missing
-filter. Check the preset's file before filing a bug.
+`PRESET` defaults to `full`. Every preset builds the same libraries, and only
+what FFmpeg enables and links differs, so the first build of a small preset is
+as slow as a full one. Later builds reuse the cached layers. See
+[Build your own core](/docs/contribution/core).

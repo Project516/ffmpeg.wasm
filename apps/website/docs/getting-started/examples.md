@@ -4,7 +4,9 @@ import ExampleCard from "@site/src/components/common/ExampleCard";
 
 # Examples
 
-These examples show ffmpeg.wasm with several frameworks.
+Complete projects to copy. Each one converts a video with ffmpeg.wasm. Start
+with the one for your framework. For the setup each framework needs, see
+[bundlers and hosting](/docs/getting-started/setup).
 
 <MuiThemeProvider>
   <Grid container rowSpacing={1} columnSpacing={1}>
