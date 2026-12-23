@@ -42,7 +42,10 @@ its hot functions:
   flag in its WebAssembly table. An unlisted flag passes without a comparison.
   x264's only tests MSA under `ARCH_MIPS`: build it with `ARCH_MIPS` replaced by
   `HAVE_MSA` in `tools/checkasm.c` and `common/cpu.c`, and with the assembly in
-  its `read_time()` removed. In both, look for `MSA` in the output.
+  its `read_time()` removed. `build/x264.sh` claims to build for x86, so also add
+  `&& HAVE_MMX` to the `#if ARCH_X86 || ARCH_X86_64` lines of both files, or the
+  test takes the x86 branch and compares nothing. In both, look for `MSA` in the
+  output.
 - `checkasm` does not cover everything. Also compare whole outputs with a core
   from before the change: encoded files for the encoders, `-f framemd5` for the
   decoders.
