@@ -103,6 +103,17 @@ await ffmpeg.exec(['-c:v', 'libvpx-vp9', '-i', 'input.webm', 'frame_%d.png']);
 
 For a VP8 file, use `libvpx`. The published video cores include both.
 
+Safari does not show the transparency of a WebM. For Safari, write HEVC instead
+(available from 0.22.0):
+
+```js
+await ffmpeg.exec([
+  '-i', 'input.mov', '-c:v', 'libx265', '-pix_fmt', 'yuva420p', '-tag:v', 'hvc1', 'output.mp4',
+]);
+```
+
+FFmpeg reads the transparency of an HEVC file without an extra option.
+
 ## Interlace two videos {#interlace-two-videos}
 
 This mixes two videos of the same size, line by line:

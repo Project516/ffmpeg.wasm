@@ -271,7 +271,8 @@ RUN . /src/preset.env && mkdir -p /src/dist/umd && bash -x /src/build.sh \
 RUN . /src/preset.env && mkdir -p /src/dist/esm && bash -x /src/build.sh \
       ${FFMPEG_LIBS} ${FFMPEG_LINK_FLAGS:-} \
       -sEXPORT_ES6 \
-      -o dist/esm/ffmpeg-core.js
+      -o dist/esm/ffmpeg-core.js && \
+    echo '{"type":"module"}' > dist/esm/package.json
 
 # Export ffmpeg-core.wasm to dist/, use `docker buildx build -o . .` to get assets
 FROM scratch AS exportor
