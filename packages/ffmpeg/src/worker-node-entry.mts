@@ -39,11 +39,7 @@ import {
   wasmLoadError,
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
-import {
-  closeOutputStream,
-  createOutputStream,
-  failOutputStreams,
-} from "./streams.js";
+import { createOutputStream, failOutputStreams } from "./streams.js";
 
 if (!parentPort) {
   throw new Error(
@@ -344,7 +340,7 @@ const handleMessage = async ({ id, type, data }: FFMessage): Promise<void> => {
           parentPort!.postMessage(message, transfer));
         break;
       case FFMessageType.CLOSE_OUTPUT_STREAM:
-        result = closeOutputStream((data as FFMessageCloseOutputStreamData).streamId);
+        result = failOutputStreams((data as FFMessageCloseOutputStreamData).streamId);
         break;
       default:
         throw ERROR_UNKNOWN_MESSAGE_TYPE;

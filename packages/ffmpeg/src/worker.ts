@@ -39,11 +39,7 @@ import {
   wasmLoadError,
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
-import {
-  closeOutputStream,
-  createOutputStream,
-  failOutputStreams,
-} from "./streams.js";
+import { createOutputStream, failOutputStreams } from "./streams.js";
 
 // Set by importScripts() of the UMD core, or assigned from the ESM core's
 // default export.
@@ -348,7 +344,7 @@ self.onmessage = async ({
         data = createOutputStream(ffmpeg, _data as FFMessageOutputStreamData, (message, transfer) => self.postMessage(message, transfer));
         break;
       case FFMessageType.CLOSE_OUTPUT_STREAM:
-        data = closeOutputStream((_data as FFMessageCloseOutputStreamData).streamId);
+        data = failOutputStreams((_data as FFMessageCloseOutputStreamData).streamId);
         break;
       default:
         throw ERROR_UNKNOWN_MESSAGE_TYPE;

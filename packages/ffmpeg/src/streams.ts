@@ -18,7 +18,7 @@ export type PostStream = (
 ) => void;
 
 // Ends the stream of an output that is still open, by streamId.
-const outputs = new Map<number, (error?: string) => void>();
+const outputs = new Map<number, () => void>();
 
 export const createOutputStream = (
   core: FFmpegCoreModule | FFmpegCoreJspiModule,
@@ -62,9 +62,7 @@ export const createOutputStream = (
     }
     send(error ?? null);
   };
-  outputs.set(streamId, (error) =>
-    end(error ?? `FFmpeg did not finish writing ${path}`)
-  );
+  outputs.set(streamId, () => end(`FFmpeg did not finish writing ${path}`));
 
   node.stream_ops = {
     close: () => {
@@ -88,12 +86,13 @@ export const createOutputStream = (
   return true;
 };
 
-export const closeOutputStream = (streamId: number): OK => {
-  outputs.get(streamId)?.();
+/**
+ * Ends one stream, or all of them after each command: what it left open will
+ * not be written.
+ */
+export const failOutputStreams = (streamId?: number): OK => {
+  for (const [id, fail] of [...outputs]) {
+    if (streamId === undefined || id === streamId) fail();
+  }
   return true;
-};
-
-/** Run after each command: what it left open will not be written. */
-export const failOutputStreams = (): void => {
-  for (const fail of [...outputs.values()]) fail();
 };
