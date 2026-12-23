@@ -165,6 +165,24 @@ describe(genName("encoders and filters from libraries"), () => {
     });
   }
 
+  it("should keep the transparency of HEVC", () => {
+    // Opaque on the left, transparent on the right.
+    expect(
+      core.exec(
+        "-f", "lavfi", "-i", "color=red:s=64x64:r=5:d=1,format=yuva420p,geq=lum='lum(X,Y)':a='255*lt(X,32)'",
+        "-c:v", "libx265", "-pix_fmt", "yuva420p", "alpha.mp4"
+      )
+    ).to.equal(0);
+    expect(
+      core.exec("-i", "alpha.mp4", "-vf", "alphaextract", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "alpha.gray")
+    ).to.equal(0);
+    const row = core.FS.readFile("alpha.gray").subarray(32 * 64, 33 * 64);
+    expect(row[8]).to.be.greaterThan(240);
+    expect(row[56]).to.be.lessThan(16);
+    core.FS.unlink("alpha.mp4");
+    core.FS.unlink("alpha.gray");
+  });
+
   it("should draw text", () => {
     core.FS.writeFile("box.ttf", b64ToUint8Array(BOX_TTF));
     const draw = (text) => {
@@ -184,6 +202,37 @@ describe(genName("encoders and filters from libraries"), () => {
     expect(draw("AA")).to.be.greaterThan(one * 1.5);
     core.FS.unlink("box.ttf");
   });
+});
+
+describe(genName("SIMD"), () => {
+  beforeEach(reset);
+
+  for (const format of ["yuv420p", "yuv420p10le"]) {
+    it(`should decode, rotate and scale HEVC in ${format} to the same frames as the C code`, () => {
+      // The fade makes x265 use weighted prediction.
+      expect(
+        core.exec(
+          "-f", "lavfi", "-i", "testsrc2=d=1:s=144x112:r=24,fade=d=0.5",
+          "-pix_fmt", format, "-c:v", "libx265", "simd.mp4"
+        )
+      ).to.equal(0);
+      const hash = (...flags) => {
+        expect(
+          core.exec(
+            ...flags, "-i", "simd.mp4", "-map", "0:v", "-map", "0:v", "-filter:v:0", "null",
+            "-filter:v:1", "transpose=1,scale=78:100,format=yuv420p", "-f", "framemd5", "simd.md5"
+          )
+        ).to.equal(0);
+        const frames = core.FS.readFile("simd.md5", { encoding: "utf8" });
+        core.FS.unlink("simd.md5");
+        return frames;
+      };
+      const frames = hash();
+      expect(frames.trim().split("\n").filter((line) => line[0] !== "#")).to.have.lengthOf(48);
+      expect(hash("-cpuflags", "0")).to.equal(frames);
+      core.FS.unlink("simd.mp4");
+    });
+  }
 });
 
 describe(genName("ffprobe() timeout"), () => {

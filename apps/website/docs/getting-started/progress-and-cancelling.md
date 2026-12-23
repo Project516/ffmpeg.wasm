@@ -27,6 +27,15 @@ listen to `log` the same way:
 ffmpeg.on('log', ({ message }) => console.log(message));
 ```
 
+`on()` hears every command. To follow one command, pass `onLog` or `onProgress`
+to its `exec()` or `ffprobe()` call. Both are available from 0.22.0.
+
+```js
+await ffmpeg.exec(['-i', 'input.webm', 'output.mp4'], -1, {
+  onProgress: ({ progress }) => { bar.value = progress; },
+});
+```
+
 FFmpeg writes its banner, progress and warnings to `stderr`, like the native
 `ffmpeg` program, so most log messages have the type `stderr`. A few outputs,
 such as `ffprobe` results printed without `-o`, go to `stdout`.

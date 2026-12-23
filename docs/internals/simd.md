@@ -10,7 +10,9 @@ its hot functions:
   complete intrinsics set.
 - **libvpx**: its AArch64 NEON kernels, through Emscripten's `arm_neon.h`.
 - **FFmpeg**: its own WebAssembly code where it exists, and its MIPS MSA
-  kernels for the components listed in `build/patches/n9/wasm-msa.patch`.
+  kernels for the components listed in `build/patches/n9/wasm-msa.patch`. For
+  HEVC, which phones record, `src/hevc-wasm` adds motion compensation,
+  deblocking and 10-bit SAO.
 - **dav1d**: kernels written for this project in `src/dav1d-wasm`, because
   dav1d's SIMD is all assembly. `build/patches/dav1d` hooks them in.
 
@@ -22,14 +24,20 @@ its hot functions:
 - `wasm-msa.patch` builds the MSA kernels for `--arch=wasm`.
 - `wasm-swscale-vertical.patch` is FFmpeg pull request 27069 by Lucas Gelfond,
   unchanged. Remove it when an FFmpeg release includes it.
-- `wasm-swscale-horizontal.patch` adds the 8-bit horizontal scaler to it.
+- `wasm-swscale.patch` adds the horizontal scaler to it, for 8 to 14-bit input,
+  and a faster vertical one. It also pads horizontal filters to a multiple of
+  four taps, as FFmpeg does for other CPUs, because leftover taps are slow. FFmpeg's `checkasm` only tests 8-bit input. For the rest,
+  compare whole conversions with and without `-cpuflags 0`.
+- `wasm-transpose.patch` adds the 8x8 transpose that rotates video. `checkasm`
+  does not test it.
+- `wasm-hevc.patch` hooks up `src/hevc-wasm`.
 
 ## Rules
 
 - SIMD must not change output. A kernel goes in only if it matches the C code
-  in the library's `checkasm`. HEVC motion compensation, HEVC intra prediction
-  and hpeldsp are out for this reason: their MSA versions support fewer block
-  heights than `checkasm` tests, or give different pixels.
+  in the library's `checkasm`. The MSA versions of HEVC motion compensation,
+  HEVC intra prediction and hpeldsp are out for this reason: they support fewer
+  block heights than `checkasm` tests, or give different pixels.
 - FFmpeg's `checkasm` compares the MSA kernels because `wasm-msa.patch` lists the
   flag in its WebAssembly table. An unlisted flag passes without a comparison.
   x264's only tests MSA under `ARCH_MIPS`: build it with `ARCH_MIPS` replaced by

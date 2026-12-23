@@ -1,0 +1,30 @@
+--- a/libavcodec/wasm/hevc/Makefile
++++ b/libavcodec/wasm/hevc/Makefile
+@@ -1,4 +1,6 @@
+ OBJS-$(CONFIG_HEVC_DECODER)        += wasm/hevc/dsp_init.o
+ 
+-SIMD128-OBJS-$(CONFIG_HEVC_DECODER) += wasm/hevc/idct.o \
++SIMD128-OBJS-$(CONFIG_HEVC_DECODER) += wasm/hevc/idct.o       \
++                                       wasm/hevc/loopfilter.o \
++                                       wasm/hevc/pel.o        \
+                                        wasm/hevc/sao.o
+--- a/libavcodec/wasm/hevc/dsp_init.c
++++ b/libavcodec/wasm/hevc/dsp_init.c
+@@ -22,6 +22,7 @@
+ #include "libavcodec/hevc/dsp.h"
+ #include "libavcodec/wasm/hevc/idct.h"
+ #include "libavcodec/wasm/hevc/sao.h"
++#include "libavcodec/wasm/hevc/simd128.h"
+ 
+ av_cold void ff_hevc_dsp_init_wasm(HEVCDSPContext *c, const int bit_depth)
+ {
+@@ -31,6 +32,9 @@ av_cold void ff_hevc_dsp_init_wasm(HEVCDSPContext *c, const int bit_depth)
+         return;
+ 
+ #if HAVE_SIMD128
++    ff_hevc_pel_init_simd128(c, bit_depth);
++    ff_hevc_loopfilter_init_simd128(c, bit_depth);
++
+     if (bit_depth == 8) {
+         c->idct[0] = ff_hevc_idct_4x4_8_simd128;
+         c->idct[1] = ff_hevc_idct_8x8_8_simd128;

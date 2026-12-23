@@ -12,6 +12,7 @@ import {
   ProgressEvent,
   LogEventCallback,
   ProgressEventCallback,
+  Bytes,
   FileData,
   FFFSType,
   FFFSMountOptions,
@@ -43,6 +44,26 @@ type FFMessageOptions = {
   signal?: AbortSignal;
 };
 
+type ReadFileMethod = {
+  (path: string, encoding?: "binary", options?: FFMessageOptions): Promise<Bytes>;
+  (path: string, encoding: "utf8", options?: FFMessageOptions): Promise<string>;
+  (path: string, encoding?: string, options?: FFMessageOptions): Promise<FileData>;
+};
+
+type CommandListeners = {
+  /** Called with each log event of this command only. */
+  onLog?: LogEventCallback;
+  /** Called with each progress event of this command only. */
+  onProgress?: ProgressEventCallback;
+};
+
+const toObjectURL = (
+  data: Blob | ArrayBuffer | Uint8Array,
+  type: string
+): string =>
+  // A Blob without a type is rejected as a script or as WebAssembly.
+  URL.createObjectURL(new Blob([data as BlobPart], { type }));
+
 type EventListenerMethod = {
   (event: "log", callback: LogEventCallback): void;
   (event: "progress", callback: ProgressEventCallback): void;
@@ -62,6 +83,9 @@ export class FFmpeg {
   #resolves: Callbacks = {};
   #rejects: Callbacks = {};
   #streams: Record<number, ReadableStreamDefaultController<Uint8Array>> = {};
+  #listeners: Record<number, CommandListeners> = {};
+  // The multithread core starts its threads from this, so it has to last.
+  #coreDataURL: string | null = null;
 
   #logEventCallbacks: LogEventCallback[] = [];
   #progressEventCallbacks: ProgressEventCallback[] = [];
@@ -112,12 +136,14 @@ export class FFmpeg {
           }
           case FFMessageType.LOG:
             this.#logEventCallbacks.forEach((f) => f(data as LogEvent));
-            break;
+            this.#listeners[id]?.onLog?.(data as LogEvent);
+            return;
           case FFMessageType.PROGRESS:
             this.#progressEventCallbacks.forEach((f) =>
               f(data as ProgressEvent)
             );
-            break;
+            this.#listeners[id]?.onProgress?.(data as ProgressEvent);
+            return;
           case FFMessageType.ERROR:
             this.#rejects[id](data);
             delete this.#resolves[id];
@@ -162,7 +188,8 @@ export class FFmpeg {
   #send = (
     { type, data }: Message,
     trans: Transferable[] = [],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    listeners?: CommandListeners
   ): Promise<CallbackData> => {
     if (!this.#worker) {
       return Promise.reject(ERROR_NOT_LOADED);
@@ -171,6 +198,7 @@ export class FFmpeg {
     return new Promise((resolve, reject) => {
       const id = getMessageID();
       const onAbort = () => {
+        delete this.#listeners[id];
         reject(new DOMException(`Message # ${id} was aborted`, "AbortError"));
       };
       if (signal?.aborted) {
@@ -178,13 +206,16 @@ export class FFmpeg {
         return;
       }
       this.#worker?.postMessage({ id, type, data }, trans);
+      if (listeners) this.#listeners[id] = listeners;
 
       // Drop the abort listener on settle so a long-lived signal does not keep it.
       this.#resolves[id] = (data) => {
+        delete this.#listeners[id];
         signal?.removeEventListener("abort", onAbort);
         resolve(data);
       };
       this.#rejects[id] = (data) => {
+        delete this.#listeners[id];
         signal?.removeEventListener("abort", onAbort);
         // Worker errors arrive as strings, and callers catch them as is.
         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
@@ -257,7 +288,7 @@ export class FFmpeg {
    * @returns `true` if ffmpeg core is loaded for the first time.
    */
   public load = (
-    { classWorkerURL, ...config }: FFMessageLoadConfig = {},
+    { classWorkerURL, coreData, wasmData, ...config }: FFMessageLoadConfig = {},
     { signal }: FFMessageOptions = {}
   ): Promise<IsFirst> => {
     if (!this.#worker) {
@@ -272,21 +303,31 @@ export class FFmpeg {
         });
       this.#registerHandlers();
     }
-    return this.#send(
-      {
-        type: FFMessageType.LOAD,
-        data: config,
-      },
-      undefined,
-      signal
-    ) as Promise<IsFirst>;
+    if (coreData && !this.#coreDataURL) {
+      this.#coreDataURL = toObjectURL(coreData, "text/javascript");
+    }
+    if (coreData) config.coreURL = this.#coreDataURL!;
+    const wasmDataURL = wasmData && toObjectURL(wasmData, "application/wasm");
+    if (wasmDataURL) config.wasmURL = wasmDataURL;
+    return (
+      this.#send(
+        {
+          type: FFMessageType.LOAD,
+          data: config,
+        },
+        undefined,
+        signal
+      ) as Promise<IsFirst>
+    ).finally(() => {
+      if (wasmDataURL) URL.revokeObjectURL(wasmDataURL);
+    });
   };
 
   #run = (
     type: typeof FFMessageType.EXEC | typeof FFMessageType.FFPROBE,
     args: string[],
     timeout: number,
-    signal?: AbortSignal
+    { signal, ...listeners }: FFMessageOptions & CommandListeners
   ): Promise<number> => {
     // The worker is busy running the command, so the signal reaches it through
     // shared memory the core polls. Without SharedArrayBuffer (pages that are
@@ -307,7 +348,8 @@ export class FFmpeg {
           data: { args, timeout, abortFlag },
         },
         undefined,
-        signal
+        signal,
+        listeners
       ) as Promise<number>
     ).finally(() => signal?.removeEventListener("abort", stop));
   };
@@ -336,6 +378,9 @@ export class FFmpeg {
    * the worker is free for the next call. Otherwise the command keeps running
    * in the worker and later calls wait for it to finish.
    *
+   * `onLog` and `onProgress` get the events of this command only. Listeners
+   * added with on() get the events of every command.
+   *
    * @returns `0` if no error, `!= 0` if timeout (1) or error.
    * @category FFmpeg
    */
@@ -348,8 +393,8 @@ export class FFmpeg {
      * @defaultValue -1
      */
     timeout = -1,
-    { signal }: FFMessageOptions = {}
-  ): Promise<number> => this.#run(FFMessageType.EXEC, args, timeout, signal);
+    options: FFMessageOptions & CommandListeners = {}
+  ): Promise<number> => this.#run(FFMessageType.EXEC, args, timeout, options);
 
   /**
    * Execute ffprobe command.
@@ -365,7 +410,7 @@ export class FFmpeg {
    * ```
    *
    * @remarks
-   * `signal` works as in exec().
+   * The options work as in exec().
    *
    * @returns `0` if no error, `!= 0` if timeout (1) or error.
    * @category FFmpeg
@@ -379,9 +424,9 @@ export class FFmpeg {
      * @defaultValue -1
      */
     timeout = -1,
-    { signal }: FFMessageOptions = {}
+    options: FFMessageOptions & CommandListeners = {}
   ): Promise<number> =>
-    this.#run(FFMessageType.FFPROBE, args, timeout, signal);
+    this.#run(FFMessageType.FFPROBE, args, timeout, options);
 
   /**
    * Stream what the next command writes to `path`, while it runs. Call it
@@ -498,6 +543,8 @@ export class FFmpeg {
       delete this.#resolves[id];
     }
     this.#failStreams(error);
+    if (this.#coreDataURL) URL.revokeObjectURL(this.#coreDataURL);
+    this.#coreDataURL = null;
 
     if (this.#worker) {
       this.#worker.terminate();
@@ -586,12 +633,12 @@ export class FFmpeg {
     length: number,
     position?: number,
     { signal }: FFMessageOptions = {}
-  ): Promise<Uint8Array> =>
+  ): Promise<Bytes> =>
     this.#send(
       { type: FFMessageType.READ, data: { fd, length, position } },
       undefined,
       signal
-    ) as Promise<Uint8Array>;
+    ) as Promise<Bytes>;
 
   /**
    * Write `data` at `position`, or where the last read or write ended.
@@ -658,29 +705,25 @@ export class FFmpeg {
   };
 
   /**
-   * Read data from ffmpeg.wasm.
+   * Read data from ffmpeg.wasm. The second argument is the encoding:
+   * - `"binary"`, the default: resolves to a `Uint8Array`.
+   * - `"utf8"`: resolves to a string.
    *
    * @example
    * ```ts
    * const ffmpeg = new FFmpeg();
    * await ffmpeg.load();
    * const data = await ffmpeg.readFile("video.mp4");
+   * const text = await ffmpeg.readFile("subtitles.srt", "utf8");
    * ```
    *
    * @category File System
    */
-  public readFile = (
+  public readFile: ReadFileMethod = (
     path: string,
-    /**
-     * File content encoding, supports two encodings:
-     * - utf8: read file as text file, return data in string type.
-     * - binary: read file as binary file, return data in Uint8Array type.
-     *
-     * @defaultValue binary
-     */
     encoding = "binary",
     { signal }: FFMessageOptions = {}
-  ): Promise<FileData> =>
+  ) =>
     this.#send(
       {
         type: FFMessageType.READ_FILE,
@@ -688,7 +731,8 @@ export class FFmpeg {
       },
       undefined,
       signal
-    ) as Promise<FileData>;
+      // The overloads say which of the two an encoding gives.
+    ) as Promise<never>;
 
   /**
    * Delete a file.

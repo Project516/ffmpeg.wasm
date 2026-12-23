@@ -70,7 +70,9 @@ if (typeof window === 'undefined') {
             shouldDeregister: () => false,
             coepCredentialless: () => true,
             coepDegrade: () => true,
-            doReload: () => window.location.reload(),
+            // Changed from the original: a page that reloads before the worker is
+            // active is not controlled by it, and is never isolated.
+            doReload: () => navigator.serviceWorker.ready.then(() => window.location.reload()),
             quiet: false,
             ...window.coi
         };

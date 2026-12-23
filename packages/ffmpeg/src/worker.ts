@@ -128,10 +128,11 @@ const doLoad = async ({
     throw wasmLoadError(wasmURL, e);
   }
   ffmpeg.setLogger((data) =>
-    self.postMessage({ type: FFMessageType.LOG, data })
+    self.postMessage({ id: commandId, type: FFMessageType.LOG, data })
   );
   ffmpeg.setProgress((data) =>
     self.postMessage({
+      id: commandId,
       type: FFMessageType.PROGRESS,
       data,
     })
@@ -159,18 +160,20 @@ const load = async (config: FFMessageLoadConfig): Promise<IsFirst> => {
 // The JSPI core returns a Promise from exec() and ffprobe(), and throws if a
 // command starts while another runs.
 let lastCommand: Promise<unknown> = Promise.resolve();
+// Tags log and progress events, so that they reach the call they belong to.
+let commandId: number | undefined;
 const queueCommand = <T>(run: () => Promise<T>): Promise<T> => {
   const next = lastCommand.then(run, run);
   lastCommand = next.catch(() => {});
   return next;
 };
 
-const exec = ({
-  args,
-  timeout = -1,
-  abortFlag,
-}: FFMessageExecData): Promise<ExitCode> =>
+const exec = (
+  id: number,
+  { args, timeout = -1, abortFlag }: FFMessageExecData
+): Promise<ExitCode> =>
   queueCommand(async () => {
+    commandId = id;
     ffmpeg.setTimeout(timeout);
     if (abortFlag) ffmpeg.setAbortFlag(abortFlag);
     try {
@@ -182,12 +185,12 @@ const exec = ({
     }
   });
 
-const ffprobe = ({
-  args,
-  timeout = -1,
-  abortFlag,
-}: FFMessageExecData): Promise<ExitCode> =>
+const ffprobe = (
+  id: number,
+  { args, timeout = -1, abortFlag }: FFMessageExecData
+): Promise<ExitCode> =>
   queueCommand(async () => {
+    commandId = id;
     ffmpeg.setTimeout(timeout);
     if (abortFlag) ffmpeg.setAbortFlag(abortFlag);
     try {
@@ -298,10 +301,10 @@ self.onmessage = async ({
         data = await load(_data as FFMessageLoadConfig);
         break;
       case FFMessageType.EXEC:
-        data = await exec(_data as FFMessageExecData);
+        data = await exec(id, _data as FFMessageExecData);
         break;
       case FFMessageType.FFPROBE:
-        data = await ffprobe(_data as FFMessageExecData);
+        data = await ffprobe(id, _data as FFMessageExecData);
         break;
       case FFMessageType.OPEN:
         data = open(_data as FFMessageOpenData);

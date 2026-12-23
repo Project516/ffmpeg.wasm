@@ -1,0 +1,167 @@
+--- a/libswscale/wasm/swscale.c
++++ b/libswscale/wasm/swscale.c
+@@ -49,13 +49,22 @@
+         v128_t val_lo = d_lo;
+         v128_t val_hi = d_hi;
+ 
+-        for (int j = 0; j < filterSize; j++) {
++        int j = 0;
++
++        for (; j + 2 <= filterSize; j += 2) {
++            v128_t fv = wasm_i32x4_splat((uint16_t)filter[j] | (uint32_t)filter[j + 1] << 16);
++            v128_t s0 = wasm_v128_load(src[j] + i);
++            v128_t s1 = wasm_v128_load(src[j + 1] + i);
++            val_lo = wasm_i32x4_add(val_lo, wasm_i32x4_dot_i16x8(
++                wasm_i16x8_shuffle(s0, s1, 0, 8, 1, 9, 2, 10, 3, 11), fv));
++            val_hi = wasm_i32x4_add(val_hi, wasm_i32x4_dot_i16x8(
++                wasm_i16x8_shuffle(s0, s1, 4, 12, 5, 13, 6, 14, 7, 15), fv));
++        }
++        if (j < filterSize) {
+             v128_t fv = wasm_i16x8_splat(filter[j]);
+             v128_t sv = wasm_v128_load(src[j] + i);
+-            val_lo = wasm_i32x4_add(val_lo,
+-                                    wasm_i32x4_extmul_low_i16x8(sv, fv));
+-            val_hi = wasm_i32x4_add(val_hi,
+-                                    wasm_i32x4_extmul_high_i16x8(sv, fv));
++            val_lo = wasm_i32x4_add(val_lo, wasm_i32x4_extmul_low_i16x8(sv, fv));
++            val_hi = wasm_i32x4_add(val_hi, wasm_i32x4_extmul_high_i16x8(sv, fv));
+         }
+ 
+         val_lo = wasm_i32x4_shr(val_lo, 19);
+@@ -101,6 +110,111 @@
+     for (; i < dstW; i++)
+         dest[i] = av_clip_uint8((src[i] + dither[(i + offset) & 7]) >> 7);
+ }
++
++/* Sum of src[j] * filter[j], left in four 32-bit lanes. Reads exactly
++ * filterSize elements of each. 16-bit samples must be below 1 << 15. */
++static av_always_inline v128_t hscale_sum(const uint8_t *src, const int16_t *filter,
++                                          int filterSize, int is16)
++{
++    const uint16_t *src16 = (const uint16_t *)src;
++    v128_t sum = wasm_i32x4_const_splat(0);
++    int j = 0;
++
++    for (; j + 8 <= filterSize; j += 8)
++        sum = wasm_i32x4_add(sum,
++                             wasm_i32x4_dot_i16x8(is16 ? wasm_v128_load(src16 + j)
++                                                       : wasm_u16x8_load8x8(src + j),
++                                                  wasm_v128_load(filter + j)));
++    if (j + 4 <= filterSize) {
++        v128_t s = is16 ? wasm_v128_load64_zero(src16 + j)
++                        : wasm_u16x8_extend_low_u8x16(wasm_v128_load32_zero(src + j));
++        sum = wasm_i32x4_add(sum,
++                             wasm_i32x4_dot_i16x8(s, wasm_v128_load64_zero(filter + j)));
++        j += 4;
++    }
++    if (j < filterSize) {
++        int val = 0;
++        for (; j < filterSize; j++)
++            val += (is16 ? src16[j] : src[j]) * filter[j];
++        sum = wasm_i32x4_add(sum, wasm_i32x4_make(val, 0, 0, 0));
++    }
++    return sum;
++}
++
++/* Four taps at two positions fit in one vector. */
++static av_always_inline v128_t hscale4_pair(const uint8_t *src, const int16_t *filter,
++                                            int pos0, int pos1, int is16)
++{
++    v128_t s = is16 ? wasm_v128_load64_lane(src + 2 * pos1, wasm_v128_load64_zero(src + 2 * pos0), 1)
++                    : wasm_u16x8_extend_low_u8x16(wasm_v128_load32_lane(src + pos1,
++                          wasm_v128_load32_zero(src + pos0), 1));
++    return wasm_i32x4_dot_i16x8(s, wasm_v128_load(filter));
++}
++
++static av_always_inline v128_t add_pairs(v128_t a, v128_t b)
++{
++    return wasm_i32x4_add(wasm_i32x4_shuffle(a, b, 0, 2, 4, 6), wasm_i32x4_shuffle(a, b, 1, 3, 5, 7));
++}
++
++static av_always_inline void hscale_to15(int16_t *dst, int dstW, const uint8_t *src,
++                                         const int16_t *filter, const int32_t *filterPos,
++                                         int filterSize, int is16, int shift)
++{
++    const int step = is16 ? 2 : 1;
++    int i = 0;
++
++    for (; i + 4 <= dstW; i += 4) {
++        const int32_t *pos = filterPos + i;
++        v128_t s01, s23;
++
++        if (filterSize == 4) {
++            s01 = hscale4_pair(src, filter,     pos[0], pos[1], is16);
++            s23 = hscale4_pair(src, filter + 8, pos[2], pos[3], is16);
++        } else {
++            s01 = add_pairs(hscale_sum(src + step * pos[0], filter,                  filterSize, is16),
++                            hscale_sum(src + step * pos[1], filter +     filterSize, filterSize, is16));
++            s23 = add_pairs(hscale_sum(src + step * pos[2], filter + 2 * filterSize, filterSize, is16),
++                            hscale_sum(src + step * pos[3], filter + 3 * filterSize, filterSize, is16));
++        }
++        s01 = wasm_i32x4_shr(add_pairs(s01, s23), shift);
++        wasm_v128_store64_lane(dst + i, wasm_i16x8_narrow_i32x4(s01, s01), 0);
++        filter += 4 * filterSize;
++    }
++
++    for (; i < dstW; i++) {
++        int val = 0;
++        for (int j = 0; j < filterSize; j++)
++            val += (is16 ? ((const uint16_t *)src)[filterPos[i] + j]
++                         : src[filterPos[i] + j]) * filter[j];
++        dst[i] = FFMIN(val >> shift, (1 << 15) - 1);
++        filter += filterSize;
++    }
++}
++
++/* Constant sizes let the compiler unroll the usual filters. */
++#define HSCALE(filterSize, is16, shift)                                                    \
++    (filterSize == 4 ? hscale_to15(dst, dstW, src, filter, filterPos, 4, is16, shift) :    \
++     filterSize == 8 ? hscale_to15(dst, dstW, src, filter, filterPos, 8, is16, shift) :    \
++                       hscale_to15(dst, dstW, src, filter, filterPos, filterSize, is16, shift))
++
++static void hscale8to15_simd128(SwsInternal *c, int16_t *dst, int dstW,
++                                const uint8_t *src, const int16_t *filter,
++                                const int32_t *filterPos, int filterSize)
++{
++    HSCALE(filterSize, 0, 7);
++}
++
++static void hscale16to15_simd128(SwsInternal *c, int16_t *dst, int dstW,
++                                 const uint8_t *src, const int16_t *filter,
++                                 const int32_t *filterPos, int filterSize)
++{
++    const enum AVPixelFormat fmt = c->opts.src_format;
++    /* RGB and palette input was converted to 14-bit samples. */
++    const int shift = isAnyRGB(fmt) || fmt == AV_PIX_FMT_PAL8 ?
++                      13 : av_pix_fmt_desc_get(fmt)->comp[0].depth - 1;
++
++    HSCALE(filterSize, 1, shift);
++}
+ #endif
+ 
+ av_cold void ff_sws_init_swscale_wasm(SwsInternal *c)
+@@ -110,6 +224,12 @@
+     if (!CPUEXT(cpu_flags, SIMD128))
+         return;
+ 
++    if (c->srcBpc == 8 && c->dstBpc <= 14)
++        c->hyScale = c->hcScale = hscale8to15_simd128;
++    else if (c->srcBpc > 8 && c->dstBpc <= 14 &&
++             av_pix_fmt_desc_get(c->opts.src_format)->comp[0].depth < 15)
++        c->hyScale = c->hcScale = hscale16to15_simd128;
++
+     if (c->dstBpc == 8) {
+         c->yuv2planeX = yuv2planeX_8_simd128;
+         c->yuv2plane1 = yuv2plane1_8_simd128;
+--- a/libswscale/utils.c
++++ b/libswscale/utils.c
+@@ -1724,7 +1724,8 @@
+                                     PPC_ALTIVEC(cpu_flags) ? 8 :
+                                     have_neon(cpu_flags)   ? 4 :
+                                     have_lsx(cpu_flags)    ? 8 :
+-                                    have_lasx(cpu_flags)   ? 8 : 1;
++                                    have_lasx(cpu_flags)   ? 8 :
++                                    cpu_flags & AV_CPU_FLAG_SIMD128 ? 4 : 1;
+ 
+             if ((ret = initFilter(&c->hLumFilter, &c->hLumFilterPos,
+                            &c->hLumFilterSize, c->lumXInc,

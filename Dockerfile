@@ -217,10 +217,12 @@ FROM emsdk-base AS ffmpeg-base
 # threading stays off. The wasm-* patches turn on SIMD, see
 # docs/internals/simd.md.
 COPY build/patches /src-patches
+COPY src/hevc-wasm /src-hevc
 RUN if [ -n "$FFMPEG_MT" ]; then FFMPEG_VERSION="$FFMPEG_VERSION_MT"; FFMPEG_COMMIT="$FFMPEG_COMMIT_MT"; else FFMPEG_VERSION="$FFMPEG_VERSION_ST"; FFMPEG_COMMIT="$FFMPEG_COMMIT_ST"; fi && \
     git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git /src && \
     cd /src && test "$(git rev-parse HEAD)" = "$FFMPEG_COMMIT" && \
-    for p in fftools-wasm wasm-msa wasm-swscale-vertical wasm-swscale-horizontal; do patch -p1 < /src-patches/n9/$p.patch || exit 1; done
+    for p in fftools-wasm wasm-msa wasm-swscale-vertical wasm-swscale wasm-transpose wasm-hevc; do patch -p1 < /src-patches/n9/$p.patch || exit 1; done && \
+    cp /src-hevc/* libavcodec/wasm/hevc/
 COPY --from=x264-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=x265-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=libvpx-builder $INSTALL_DIR $INSTALL_DIR
@@ -269,7 +271,8 @@ RUN . /src/preset.env && mkdir -p /src/dist/umd && bash -x /src/build.sh \
 RUN . /src/preset.env && mkdir -p /src/dist/esm && bash -x /src/build.sh \
       ${FFMPEG_LIBS} ${FFMPEG_LINK_FLAGS:-} \
       -sEXPORT_ES6 \
-      -o dist/esm/ffmpeg-core.js
+      -o dist/esm/ffmpeg-core.js && \
+    echo '{"type":"module"}' > dist/esm/package.json
 
 # Export ffmpeg-core.wasm to dist/, use `docker buildx build -o . .` to get assets
 FROM scratch AS exportor
