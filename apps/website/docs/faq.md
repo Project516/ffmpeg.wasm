@@ -41,6 +41,8 @@ Ways to speed things up:
 - Mount a large input with `WORKERFS` when the command reads only part of it,
   such as a probe or a short clip. When it reads the whole file, `writeFile()`
   is faster and mounting saves memory.
+- Use the [audio-only core](/docs/getting-started/installation#audio-only-core)
+  if you do not need video.
 - Build a smaller core with a [preset](/docs/presets) if you only need a few
   codecs, which also shortens load time.
 

@@ -46,6 +46,12 @@ build-jspi:
 		FFMPEG_ST=yes \
 		FFMPEG_JSPI=yes
 
+# The audio preset as its own package, single-thread.
+build-audio:
+	make build-st \
+		PKG_SUFFIX=-audio \
+		PRESET=audio
+
 build-mt:
 	make build \
 		PKG_SUFFIX=-mt \
@@ -65,6 +71,9 @@ prd:
 
 prd-mt:
 	make build-mt EXTRA_CFLAGS="$(PROD_MT_CFLAGS)"
+
+prd-audio:
+	make build-audio EXTRA_CFLAGS="$(PROD_CFLAGS)"
 
 prd-jspi:
 	make build-jspi EXTRA_CFLAGS="$(PROD_CFLAGS)"

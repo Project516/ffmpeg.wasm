@@ -217,9 +217,37 @@ jobs:
           name: ffmpeg-core-jspi
           path: packages/core-jspi/dist/*
 
-  # The smaller presets in build/presets. Each must build, contain what it
-  # promises, and run a short decode and encode. The published packages
-  # always ship the full preset (build-core, build-core-mt).
+  # The audio preset, published as core-audio. Reads the st build cache for the
+  # libraries.
+  build-core-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: changes
+    if: ${{ needs.changes.outputs.presets == 'true' }}
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Expose Actions cache runtime to buildx
+        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5 # v4.1.0
+      - name: Build ffmpeg-core-audio
+        run: make prd-audio EXTRA_ARGS="--cache-from=type=gha,scope=st"
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Check the core and record its size
+        shell: bash
+        run: node scripts/preset-check.mjs --core packages/core-audio --preset audio | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload core-audio
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-core-audio
+          path: packages/core-audio/dist/*
+
+  # The presets that are not published. Each must build, contain what it
+  # promises, and run a short decode and encode.
   build-preset:
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -230,6 +258,10 @@ jobs:
       matrix:
         preset: [decode, web, audio, audio-mux]
         core: [st, mt]
+        exclude:
+          # build-core-audio builds this one.
+          - preset: audio
+            core: st
     steps:
       - name: Checkout Source Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

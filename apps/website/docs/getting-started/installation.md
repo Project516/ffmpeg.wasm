@@ -1,5 +1,6 @@
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
+import coreSizes from '@site/src/data/core-sizes.json';
 
 # Installation
 
@@ -49,3 +50,33 @@ In the browser, `load()` fetches the core from a CDN by default, so `@project516
 :::note
 `@project516/ffmpeg-wasm-core-jspi` is a faster single-thread core that uses JSPI. `load()` uses it by default on a runtime with JSPI. See [Usage](/docs/getting-started/usage#jspi-core).
 :::
+
+## Audio-only core
+
+If you only work with audio, `@project516/ffmpeg-wasm-core-audio` is a
+single-thread core built with the [`audio` preset](/docs/presets). Its wasm
+file is {(coreSizes["core-audio"]["ffmpeg-core.wasm"] / 1e6).toFixed(1)} MB
+before compression, against {(coreSizes.core["ffmpeg-core.wasm"] / 1e6).toFixed(1)} MB
+for `@project516/ffmpeg-wasm-core`. It needs no `SharedArrayBuffer`.
+
+`load()` never picks it by itself. Install it and pass its files:
+
+```bash
+pnpm add @project516/ffmpeg-wasm-core-audio
+```
+
+```js
+// Vite. With another bundler, use its way to get the URL of a file.
+import coreURL from "@project516/ffmpeg-wasm-core-audio?url";
+import wasmURL from "@project516/ffmpeg-wasm-core-audio/wasm?url";
+
+await ffmpeg.load({ coreURL, wasmURL });
+```
+
+In Node.js, pass the path from
+`require.resolve('@project516/ffmpeg-wasm-core-audio')` as `coreURL`.
+
+It has no video encoders. For a file with cover art, add `-vn` to drop the
+cover. To keep it in mp3, flac, m4a, mp4, mov or Matroska output, add
+`-c:v copy` instead. Ogg and WebM output needs `-vn`. The
+[`audio` preset](/docs/presets) lists the formats it reads and writes.

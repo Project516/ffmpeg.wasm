@@ -11,5 +11,9 @@
   "core-jspi": {
     "ffmpeg-core.js": 94288,
     "ffmpeg-core.wasm": 34938061
+  },
+  "core-audio": {
+    "ffmpeg-core.js": 86697,
+    "ffmpeg-core.wasm": 5796956
   }
 }

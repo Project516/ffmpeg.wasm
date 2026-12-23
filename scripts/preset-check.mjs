@@ -36,7 +36,12 @@ const EXPECT = {
   },
   audio: {
     encoders: ["aac", "libopus", "libmp3lame", "libvorbis", "flac", "wrapped_avframe"],
-    decoders: ["aac", "mp3", "opus", "vorbis", "flac", "alac", "mjpeg", "png"],
+    decoders: [
+      "aac", "mp3", "opus", "vorbis", "flac", "alac", "ac3", "eac3", "mjpeg", "png",
+      "wmav1", "wmav2", "wmapro", "wmalossless", "wmavoice", "ape", "wavpack", "tta", "mlp", "truehd",
+      "pcm_s8", "pcm_s16be", "pcm_s24be", "pcm_s32be", "pcm_f32be", "pcm_f64be",
+    ],
+    demuxers: ["mov", "matroska", "ogg", "mp3", "flac", "wav", "aac", "aiff", "asf", "ape", "wv", "tta", "mlp", "truehd", "mpegts"],
     av1: false,
     absent: ["libx264", "libx265", "libvpx-vp9", "libwebp", "libdav1d"],
     absentEncoders: ["png", "mjpeg"],
@@ -94,8 +99,9 @@ function names(core, flag) {
   return new Set(
     lines
       .flatMap((l) => l.split("\n"))
-      .map((l) => /^\s*[VAS][.\w]{5}\s+(\S+)/.exec(l)?.[1])
+      .map((l) => /^ (?:[VAS][.\w]{5}|D[ d]{2})\s+(\S+)/.exec(l)?.[1])
       .filter((n) => n && n !== "=")
+      .flatMap((n) => n.split(","))
   );
 }
 
@@ -118,8 +124,10 @@ async function main() {
   const problems = [];
   const encoders = names(core, "-encoders");
   const decoders = names(core, "-decoders");
+  const demuxers = names(core, "-demuxers");
   for (const n of expect.encoders) if (!encoders.has(n)) problems.push(`missing encoder ${n}`);
   for (const n of expect.decoders) if (!decoders.has(n)) problems.push(`missing decoder ${n}`);
+  for (const n of expect.demuxers || []) if (!demuxers.has(n)) problems.push(`missing demuxer ${n}`);
   for (const n of expect.absent) if (encoders.has(n) || decoders.has(n)) problems.push(`${n} should not be in this preset`);
   for (const n of expect.absentEncoders || []) if (encoders.has(n)) problems.push(`${n} encoder should not be in this preset`);
 

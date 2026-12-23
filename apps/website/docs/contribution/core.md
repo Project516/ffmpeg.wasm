@@ -8,11 +8,12 @@ the repository root:
 | `make prd` | single-thread |
 | `make prd-mt` | multithread |
 | `make prd-jspi` | single-thread with JSPI |
+| `make prd-audio` | single-thread with the `audio` preset |
 | `make dev`, `make dev-mt`, `make dev-jspi` | the same, unoptimized and with function names for profiling |
 
 The first build compiles FFmpeg and every library and can take an hour. Later
 builds reuse the cached layers. The output is in `packages/core/dist`,
-`packages/core-mt/dist` or `packages/core-jspi/dist`.
+`packages/core-mt/dist`, `packages/core-jspi/dist` or `packages/core-audio/dist`.
 
 ## A smaller core
 

@@ -5,6 +5,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- `@project516/ffmpeg-wasm-core-audio` is a single-thread core for audio only, built with the `audio` preset. Its download is about 6 times smaller than `@project516/ffmpeg-wasm-core`.
+- The `audio` preset reads WMA, APE, WavPack, TTA, MLP, TrueHD, AC-3, E-AC-3, AIFF and MPEG-TS, and reads and writes raw 16-bit PCM.
+
 ### Fixed
 
 - `fetchFile()`, `toBlobURL()` and `downloadWithProgress()` reject on an HTTP error status instead of returning the error page.

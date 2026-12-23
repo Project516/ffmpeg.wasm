@@ -4,8 +4,8 @@
 //
 // Usage: node scripts/update-core-sizes.mjs <version> [--run <run-id>]
 // Default reads the published packages from the jsDelivr data API. --run
-// reads the ffmpeg-core, -core-mt and -core-jspi artifacts of a CI run with gh
-// instead, for a release PR whose version is not published yet.
+// reads the ffmpeg-core, -core-mt, -core-jspi and -core-audio artifacts of a CI
+// run with gh instead, for a release PR whose version is not published yet.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,7 +47,7 @@ async function sizesFromJsdelivr(pkg) {
 const sizes = { version };
 const scratch = mkdtempSync(join(tmpdir(), "core-sizes-"));
 try {
-  for (const pkg of ["core", "core-mt", "core-jspi"]) {
+  for (const pkg of ["core", "core-mt", "core-jspi", "core-audio"]) {
     sizes[pkg] = flag ? sizesFromRun(pkg, scratch) : await sizesFromJsdelivr(pkg);
   }
 } finally {
