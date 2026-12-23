@@ -47,7 +47,7 @@ const editor = async (page) => {
   };
   await exportAs("WebM", "webm");
   await page.getByRole("radio", { name: "MP4", exact: true }).check();
-  await page.getByRole("radio", { name: "16:9", exact: true }).check();
+  await page.getByRole("radio", { name: "1:1", exact: true }).check();
   await exportAs("MP4", "ftyp");
   await page.getByRole("radio", { name: "GIF", exact: true }).check();
   await exportAs("GIF", "GIF89a");

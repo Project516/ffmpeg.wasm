@@ -1,4 +1,4 @@
-// Node.js 22.18 or newer, which loads TypeScript:
+// Needs a Node.js that loads TypeScript without a flag, such as 22.18 or 24:
 // node --test apps/website/src/components/Editor/args.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -20,6 +20,11 @@ test("copies when only the trim or container changes", () => {
   const { copy, commands } = plan({ start: 2, end: 5 });
   assert.equal(copy, "all");
   assert.deepEqual(commands[0].slice(0, 6), ["-ss", "2.000", "-i", "in.mp4", "-t", "3.000"]);
+});
+
+test("encodes for a crop only when it changes the picture", () => {
+  assert.equal(plan({ crop: "16:9" }).copy, "all");
+  assert.equal(plan({ crop: "1:1" }).copy, "none");
 });
 
 test("encodes when the container cannot hold the streams", () => {

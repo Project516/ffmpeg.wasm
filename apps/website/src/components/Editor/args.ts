@@ -106,7 +106,9 @@ const copyable = (media: Media, settings: Settings) => {
   }
   // Filters need decoded frames. An odd-sized input is copied uncropped.
   const size = video && frameSize(video.width, video.height, crop, resolution);
-  const changesPicture = crop !== "off" || (size && size.width < size.cropWidth);
+  const crops =
+    crop !== "off" && size && (size.cropWidth !== video.width || size.cropHeight !== video.height);
+  const changesPicture = crops || (size && size.width < size.cropWidth);
   return {
     video: !!video && !changesPicture && !!COPY_VIDEO[format]?.includes(video.codec),
     audio: !!audio && !!COPY_AUDIO[format]?.includes(audio.codec),
