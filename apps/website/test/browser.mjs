@@ -1,6 +1,7 @@
-// Runs an FFmpeg command in the Playground of a served website, in every
+// Runs FFmpeg in the Playground and the editor of a served website, in every
 // browser at once.
 // Usage: node test/browser.mjs <site URL> [browser...]
+import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
 
 const launchers = { chromium, firefox, webkit };
@@ -9,6 +10,7 @@ if (!site || names.some((name) => !launchers[name])) {
   console.error("usage: browser.mjs <site URL> [chromium|firefox|webkit...]");
   process.exit(2);
 }
+const fixture = fileURLToPath(new URL("../../../tests/fixtures/av1.webm", import.meta.url));
 const TIMEOUT_MS = 60 * 1000;
 
 const playground = async (page) => {
@@ -23,7 +25,30 @@ const playground = async (page) => {
   await page.getByText("video.mp4", { exact: true }).waitFor();
 };
 
-const tests = { playground };
+const editor = async (page) => {
+  await page.goto(new URL("editor", site).href);
+  await page.waitForFunction(() => crossOriginIsolated);
+  await page.locator('input[type="file"]').setInputFiles(fixture);
+  const exportAs = async (label, signature) => {
+    await page.getByRole("button", { name: new RegExp(`^Export .* as ${label}$`) }).click();
+    const link = page.getByRole("link", { name: `Download ${label}` });
+    const failure = page.getByRole("alert");
+    await link.or(failure).waitFor();
+    if (await failure.count()) throw new Error(await failure.innerText());
+    const start = await link.evaluate(async ({ href }) =>
+      (await (await fetch(href)).text()).slice(0, 64)
+    );
+    if (!start.includes(signature)) throw new Error(`the ${label} export is not ${label}`);
+  };
+  await exportAs("WebM", "webm");
+  await page.getByText("MP4", { exact: true }).click();
+  await page.getByText("16:9", { exact: true }).click();
+  await exportAs("MP4", "ftyp");
+  await page.getByText("GIF", { exact: true }).click();
+  await exportAs("GIF", "GIF89a");
+};
+
+const tests = { playground, editor };
 
 const run = async (browserName) => {
   const browser = await launchers[browserName].launch();
