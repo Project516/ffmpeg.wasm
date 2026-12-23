@@ -160,7 +160,7 @@ export default function HeroDemo(): React.JSX.Element {
       ]);
       const seconds = (performance.now() - start) / 1000;
       if (code !== 0) throw new Error(`FFmpeg exited with code ${code}`);
-      const out = (await instance.readFile("output.mp4")) as Uint8Array<ArrayBuffer>;
+      const out = await instance.readFile("output.mp4");
       setResult({
         seconds,
         inBytes,

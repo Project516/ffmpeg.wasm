@@ -26,8 +26,9 @@ class FakeFFmpeg {
     for (const cb of this.listeners[event]) cb(data);
   }
 
-  async exec(args, timeout, { signal } = {}) {
+  async exec(args, timeout, { signal, onProgress } = {}) {
     this.execs.push({ args, timeout });
+    this.onProgress = onProgress;
     this.signals.push(signal);
     return this.onRun(args);
   }
@@ -295,16 +296,16 @@ describe("[helpers] transcode()", () => {
     expect([...ffmpeg.dirs]).to.deep.equal(["/"]);
   });
 
-  it("reports progress only while the command runs", async () => {
+  it("reports the progress of its own command", async () => {
     const ffmpeg = new FakeFFmpeg();
     const seen = [];
     ffmpeg.onRun = (args) => {
-      ffmpeg.emit("progress", { progress: 0.5, time: 1 });
+      ffmpeg.onProgress({ progress: 0.5, time: 1 });
+      ffmpeg.emit("progress", { progress: 1, time: 2 });
       ffmpeg.files.set(outputOf(args), bytes(1));
       return 0;
     };
     await transcode(ffmpeg, bytes(1), { format: "mp4", onProgress: (e) => seen.push(e.progress) });
-    ffmpeg.emit("progress", { progress: 1, time: 2 });
     expect(seen).to.deep.equal([0.5]);
   });
 

@@ -8,6 +8,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `libx265` encodes transparent HEVC video, with `-pix_fmt yuva420p` or `yuva420p10le`.
+- `load({ coreData, wasmData })` loads a core from a `Blob` or bytes the page already has. Browsers only.
+- `exec()` and `ffprobe()` take `onLog` and `onProgress`, which get the events of that command only.
 - `ffmpeg.linkURL()` adds a remote file as an input that downloads only the parts FFmpeg reads. Browsers only.
 - `ffmpeg.createOutputStream()` returns a `ReadableStream` of a file while FFmpeg writes it, so the output does not have to fit in memory first.
 - `@project516/ffmpeg-wasm-core-audio` is a single-thread core for audio only, built with the `audio` preset. Its download is about 6 times smaller than `@project516/ffmpeg-wasm-core`.
@@ -16,6 +18,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- TypeScript knows what `readFile()` returns: a string for `"utf8"`, bytes for `"binary"`, the default. The bytes fit `new Blob([data])` without a cast.
 - When FFmpeg aborts, such as on a failed assertion, the call rejects and the `FFmpeg` instance is unloaded, as after a trap. It used to resolve with a nonzero exit code and keep a core in an unknown state.
 - libtheora is 1.2.0 (was 1.1.1).
 - Decoding HEVC, such as phone videos, and scaling 10-bit video are faster. Motion compensation, deblocking, 10-bit SAO and the 10-bit scaler use WebAssembly SIMD.

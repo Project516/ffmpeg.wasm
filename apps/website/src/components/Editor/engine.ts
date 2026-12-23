@@ -223,7 +223,7 @@ export class Engine {
       }
       const seconds = (performance.now() - start) / 1000;
       if (code !== 0) throw new ExportError(reasonIn(log), log.join("\n"));
-      const data = (await ffmpeg.readFile(output)) as Uint8Array<ArrayBuffer>;
+      const data = await ffmpeg.readFile(output);
       // ffmpeg exits with 0 when a trim leaves nothing to write.
       if (!data.byteLength) throw new ExportError("The output is empty.", log.join("\n"));
       return { data, seconds, copy: used.copy };

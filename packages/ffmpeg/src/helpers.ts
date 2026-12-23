@@ -6,7 +6,7 @@ import type {
   TranscodeOptions,
 } from "@project516/ffmpeg-wasm-types";
 import type { FFmpeg } from "./classes.js";
-import { FFFSType, type LogEvent } from "./types.js";
+import { FFFSType, type Bytes, type LogEvent } from "./types.js";
 
 export type {
   ExtractFramesOptions,
@@ -262,7 +262,7 @@ export const probe = (
       let result: ProbeResult | undefined;
       try {
         const json = await ffmpeg.readFile(outputPath, "utf8", { signal });
-        result = JSON.parse(json as string) as ProbeResult;
+        result = JSON.parse(json) as ProbeResult;
       } catch {
         // handled below
       }
@@ -290,7 +290,7 @@ export const transcode = async (
   ffmpeg: HelperFFmpeg,
   input: MediaInput,
   options: TranscodeOptions
-): Promise<Uint8Array> => {
+): Promise<Bytes> => {
   const { format } = options;
   if (typeof format !== "string" || !/^[A-Za-z0-9]{1,10}$/.test(format)) {
     throw new TypeError("format must be a file extension such as mp4 or webm");
@@ -330,27 +330,21 @@ export const transcode = async (
     withLogTail(ffmpeg, async (tail) => {
       const outputPath = `${dir}/output.${format.toLowerCase()}`;
       const { onProgress } = options;
-      if (onProgress) ffmpeg.on("progress", onProgress);
-      let code: number;
-      try {
-        const deadline = timeout && performance.now() + timeout;
-        const run = (copyArgs: string[]) =>
-          ffmpeg.exec(
-            [...before, "-i", inputPath, ...copyArgs, ...after, outputPath],
-            deadline && Math.max(1, Math.ceil(deadline - performance.now())),
-            { signal }
-          );
-        code = await run(copy);
-        // The muxer rejects a stream its container cannot hold. Encode then.
-        if (code !== 0 && copy.length && !(deadline && performance.now() >= deadline)) {
-          tail.length = 0;
-          code = await run([]);
-        }
-      } finally {
-        if (onProgress) ffmpeg.off("progress", onProgress);
+      const deadline = timeout && performance.now() + timeout;
+      const run = (copyArgs: string[]) =>
+        ffmpeg.exec(
+          [...before, "-i", inputPath, ...copyArgs, ...after, outputPath],
+          deadline && Math.max(1, Math.ceil(deadline - performance.now())),
+          { signal, onProgress }
+        );
+      let code = await run(copy);
+      // The muxer rejects a stream its container cannot hold. Encode then.
+      if (code !== 0 && copy.length && !(deadline && performance.now() >= deadline)) {
+        tail.length = 0;
+        code = await run([]);
       }
       if (code !== 0) throw failure("transcode", code, tail);
-      return (await ffmpeg.readFile(outputPath, "binary", { signal })) as Uint8Array;
+      return ffmpeg.readFile(outputPath, "binary", { signal });
     }),
     // A stream copy of a mounted file takes over twice as long.
     { mount: false }
@@ -374,7 +368,7 @@ export const extractFrames = async (
   ffmpeg: HelperFFmpeg,
   input: MediaInput,
   options: ExtractFramesOptions = {}
-): Promise<Uint8Array[]> => {
+): Promise<Bytes[]> => {
   const format = options.format ?? "png";
   if (!["png", "jpg", "webp"].includes(format)) {
     throw new TypeError("format must be png, jpg or webp");
@@ -415,9 +409,9 @@ export const extractFrames = async (
         .map(({ name }) => name)
         .filter((name) => name.startsWith("frame-"))
         .sort((a, b) => frameNumber(a) - frameNumber(b));
-      const frames: Uint8Array[] = [];
+      const frames: Bytes[] = [];
       for (const name of names) {
-        frames.push((await ffmpeg.readFile(`${dir}/${name}`, "binary", { signal })) as Uint8Array);
+        frames.push(await ffmpeg.readFile(`${dir}/${name}`, "binary", { signal }));
       }
       return frames;
     }),
