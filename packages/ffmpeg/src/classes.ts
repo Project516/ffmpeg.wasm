@@ -389,10 +389,15 @@ export class FFmpeg {
    * @example
    * ```ts
    * const stream = await ffmpeg.createOutputStream("/out.mp4");
-   * const done = ffmpeg.exec(["-i", "in.mp4",
-   *   "-movflags", "frag_keyframe+empty_moov", "/out.mp4"]);
-   * for await (const chunk of stream) append(chunk);
-   * if ((await done) !== 0) throw new Error("ffmpeg failed");
+   * const read = async () => {
+   *   for await (const chunk of stream) append(chunk);
+   * };
+   * const [code] = await Promise.all([
+   *   ffmpeg.exec(["-i", "in.mp4",
+   *     "-movflags", "frag_keyframe+empty_moov", "/out.mp4"]),
+   *   read(),
+   * ]);
+   * if (code !== 0) throw new Error("ffmpeg failed");
    * ```
    *
    * @remarks

@@ -80,19 +80,24 @@ This does not stream into FFmpeg. The file is still stored in memory, and
 ## Stream the output {#stream-the-output}
 
 Read a file while FFmpeg is still writing it, for example to save it to disk or
-upload it. The whole output is never in memory at once.
+upload it. Memory use stays low as long as you read as fast as FFmpeg writes.
 
 ```js
 const stream = await ffmpeg.createOutputStream('/out.mp4');
-const running = ffmpeg.exec(['-i', 'input.webm', '-movflags', 'frag_keyframe+empty_moov', '/out.mp4']);
+const saveAll = async () => {
+  const reader = stream.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    await save(value); // a Uint8Array
+  }
+};
 
-const reader = stream.getReader();
-for (;;) {
-  const { done, value } = await reader.read();
-  if (done) break;
-  await save(value); // a Uint8Array
-}
-const code = await running;
+// Run both at once. If either fails, this throws.
+const [code] = await Promise.all([
+  ffmpeg.exec(['-i', 'input.webm', '-movflags', 'frag_keyframe+empty_moov', '/out.mp4']),
+  saveAll(),
+]);
 if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
 ```
 
