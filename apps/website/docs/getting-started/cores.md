@@ -204,6 +204,10 @@ Peak threads per command, for a 1 second H.264 input with the default
 
 ## Audio-only core {#audio-only-core}
 
+:::note
+`@project516/ffmpeg-wasm-core-audio` is available from 0.22.0.
+:::
+
 If you only work with audio, `@project516/ffmpeg-wasm-core-audio` downloads far
 less. Its wasm file is
 {(coreSizes["core-audio"]["ffmpeg-core.wasm"] / 1e6).toFixed(1)} MB before
