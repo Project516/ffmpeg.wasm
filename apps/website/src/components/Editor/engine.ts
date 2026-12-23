@@ -15,15 +15,20 @@ export class ExportError extends Error {
   }
 }
 
-// load() reports no progress, so fetch the wasm file of the core it will pick
-// and hand it over. The HTTP cache cannot be relied on to keep a file this big.
+const CORES = {
+  "core-jspi": CORE_JSPI_URL,
+  core: CORE_URL,
+};
+
+// load() reports no progress, so fetch the wasm file here and hand it over.
+// The HTTP cache cannot be relied on to keep a file this big.
 const download = async (
+  core: keyof typeof CORES,
   signal: AbortSignal,
   onProgress: (fraction: number) => void
 ) => {
-  const jspi = supportsJSPI();
-  const url = (jspi ? CORE_JSPI_URL : CORE_URL).replace(/\.js$/, ".wasm");
-  const size = coreSizes[jspi ? "core-jspi" : "core"]["ffmpeg-core.wasm"];
+  const url = CORES[core].replace(/\.js$/, ".wasm");
+  const size = coreSizes[core]["ffmpeg-core.wasm"];
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
   const reader = response.body.getReader();
@@ -55,6 +60,7 @@ export class Engine {
   private abort = new AbortController();
   private mounted: File | null = null;
   private loaded = false;
+  private running: Promise<unknown> = Promise.resolve();
 
   /** `onDownload` is called while the core downloads. */
   load(onDownload: (fraction: number) => void = () => {}): Promise<FFmpeg> {
@@ -63,24 +69,35 @@ export class Engine {
     if (this.starting && !crashed) return this.starting;
     this.reset();
     const { signal } = this.abort;
-    const start = async () => {
+    const start = async (core: keyof typeof CORES) => {
       const [{ FFmpeg }, wasm] = await Promise.all([
         import("@project516/ffmpeg-wasm"),
-        download(signal, onDownload),
+        download(core, signal, onDownload),
       ]);
       signal.throwIfAborted();
       const ffmpeg = new FFmpeg();
       this.ffmpeg = ffmpeg;
       const wasmURL = URL.createObjectURL(wasm);
       try {
-        await ffmpeg.load({ wasmURL }, { signal });
+        await ffmpeg.load({ coreURL: CORES[core], wasmURL }, { signal });
       } finally {
         URL.revokeObjectURL(wasmURL);
       }
       this.loaded = true;
       return ffmpeg;
     };
-    const starting = start().catch((error) => {
+    const startAny = async () => {
+      if (!supportsJSPI()) return start("core");
+      try {
+        return await start("core-jspi");
+      } catch (error) {
+        if (signal.aborted) throw error;
+        // Same fallback as the library's default load().
+        this.ffmpeg?.terminate();
+        return start("core");
+      }
+    };
+    const starting = startAny().catch((error) => {
       if (this.starting === starting) this.reset();
       throw error;
     });
@@ -151,8 +168,19 @@ export class Engine {
   /**
    * Runs the plan on the file and returns the output. `length` is the output's
    * duration in seconds, which the progress fraction is measured against.
+   * Runs take turns, because a preview and an export can share an output name.
    */
-  async run(
+  run(...args: Parameters<Engine["runNow"]>): ReturnType<Engine["runNow"]> {
+    const { signal } = this.abort;
+    const turn = this.running.then(() => {
+      signal.throwIfAborted();
+      return this.runNow(...args);
+    });
+    this.running = turn.catch(() => {});
+    return turn;
+  }
+
+  private async runNow(
     file: File,
     plan: (input: string, output: string) => Plan,
     extension: string,
