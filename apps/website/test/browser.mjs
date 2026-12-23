@@ -17,7 +17,12 @@ const playground = async (page) => {
   await page.waitForFunction(() => crossOriginIsolated);
   // The sample is listed once the core runs and has the file.
   await page.getByText("video.webm", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Run", exact: true }).click();
+  // The page also shows copies of the button in its instructions.
+  await page
+    .locator(".MuiPaper-root")
+    .getByRole("button", { name: "Run", exact: true })
+    .first()
+    .click();
   const exit = await page.getByText(/ffmpeg exited with code/).textContent();
   if (!/code 0\b/.test(exit)) throw new Error(exit);
   await page.getByText("video.mp4", { exact: true }).waitFor();
