@@ -217,10 +217,12 @@ FROM emsdk-base AS ffmpeg-base
 # threading stays off. The wasm-* patches turn on SIMD, see
 # docs/internals/simd.md.
 COPY build/patches /src-patches
+COPY src/hevc-wasm /src-hevc
 RUN if [ -n "$FFMPEG_MT" ]; then FFMPEG_VERSION="$FFMPEG_VERSION_MT"; FFMPEG_COMMIT="$FFMPEG_COMMIT_MT"; else FFMPEG_VERSION="$FFMPEG_VERSION_ST"; FFMPEG_COMMIT="$FFMPEG_COMMIT_ST"; fi && \
     git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git /src && \
     cd /src && test "$(git rev-parse HEAD)" = "$FFMPEG_COMMIT" && \
-    for p in fftools-wasm wasm-msa wasm-swscale-vertical wasm-swscale-horizontal; do patch -p1 < /src-patches/n9/$p.patch || exit 1; done
+    for p in fftools-wasm wasm-msa wasm-swscale-vertical wasm-swscale-horizontal wasm-hevc; do patch -p1 < /src-patches/n9/$p.patch || exit 1; done && \
+    cp /src-hevc/* libavcodec/wasm/hevc/
 COPY --from=x264-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=x265-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=libvpx-builder $INSTALL_DIR $INSTALL_DIR

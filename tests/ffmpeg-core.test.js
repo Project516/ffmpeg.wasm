@@ -186,6 +186,37 @@ describe(genName("encoders and filters from libraries"), () => {
   });
 });
 
+describe(genName("SIMD"), () => {
+  beforeEach(reset);
+
+  for (const format of ["yuv420p", "yuv420p10le"]) {
+    it(`should decode and scale HEVC in ${format} to the same frames as the C code`, () => {
+      // The fade makes x265 use weighted prediction.
+      expect(
+        core.exec(
+          "-f", "lavfi", "-i", "testsrc2=d=1:s=144x112:r=24,fade=d=0.5",
+          "-pix_fmt", format, "-c:v", "libx265", "simd.mp4"
+        )
+      ).to.equal(0);
+      const hash = (...flags) => {
+        expect(
+          core.exec(
+            ...flags, "-i", "simd.mp4", "-map", "0:v", "-map", "0:v", "-filter:v:0", "null",
+            "-filter:v:1", "scale=100:78,format=yuv420p", "-f", "framemd5", "simd.md5"
+          )
+        ).to.equal(0);
+        const frames = core.FS.readFile("simd.md5", { encoding: "utf8" });
+        core.FS.unlink("simd.md5");
+        return frames;
+      };
+      const frames = hash();
+      expect(frames.trim().split("\n").filter((line) => line[0] !== "#")).to.have.lengthOf(48);
+      expect(hash("-cpuflags", "0")).to.equal(frames);
+      core.FS.unlink("simd.mp4");
+    });
+  }
+});
+
 describe(genName("ffprobe() timeout"), () => {
   beforeEach(reset);
 

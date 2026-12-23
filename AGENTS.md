@@ -118,6 +118,8 @@ Most code changes need no doc change. Agents can read the code.
   [simd.md](docs/internals/simd.md).
 - `src/dav1d-wasm`: WebAssembly SIMD kernels for dav1d, hooked in by
   `build/patches/dav1d`.
+- `src/hevc-wasm`: WebAssembly SIMD kernels for FFmpeg's HEVC decoder, hooked
+  in by `build/patches/n9/wasm-hevc.patch`.
 - `tests/`: browser and Node tests against built cores.
 - `scripts/fate`, `scripts/bench`, `scripts/baseline`: FATE tests and
   benchmarks against the cores, and the comparison with `baseline/`.
