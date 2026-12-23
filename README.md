@@ -6,10 +6,16 @@
 
 # ffmpeg.wasm
 
-A faster, improved build of
-[ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) for browsers and
-Node.js. It encodes H.264 and VP9 about twice as fast as `@ffmpeg/core` 0.13.0,
-measured in Node.js on 5 second 720p clips.
+Convert and edit video and audio in the browser or Node.js. This is a faster,
+improved build of [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm),
+which is FFmpeg compiled to WebAssembly.
+
+- **Fast.** It encodes H.264 and VP9 about twice as fast as `@ffmpeg/core`
+  0.13.0, measured in Node.js on 5 second 720p clips.
+- **Easy.** `probe()`, `transcode()` and `extractFrames()` need no FFmpeg
+  arguments.
+- **Flexible.** Run any FFmpeg command, choose a small audio-only core, or build
+  your own from presets.
 
 [![CI](https://github.com/Project516/ffmpeg.wasm/actions/workflows/CI.yml/badge.svg)](https://github.com/Project516/ffmpeg.wasm/actions/workflows/CI.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
@@ -18,15 +24,32 @@ measured in Node.js on 5 second 720p clips.
 **[Try it in the playground](https://project516.dev/ffmpeg.wasm/playground)**.
 Files stay in your browser. Nothing is uploaded.
 
-What this fork adds:
+## Quick start
 
-- SIMD code for x264, x265, libvpx, dav1d, libwebp and FFmpeg's scaler.
-- `probe()`, `transcode()` and `extractFrames()`, which need no FFmpeg
-  arguments.
+```sh
+pnpm add @project516/ffmpeg-wasm @project516/ffmpeg-wasm-util
+```
+
+```js
+import { FFmpeg, transcode } from "@project516/ffmpeg-wasm";
+
+const ffmpeg = new FFmpeg();
+await ffmpeg.load();
+const mp4 = await transcode(ffmpeg, file, { format: "mp4" }); // file is a File
+```
+
+Using Vite? It needs [one setting](https://project516.dev/ffmpeg.wasm/docs/getting-started/setup#vite).
+
+## What this fork adds
+
+- SIMD code (instructions that process several values at once) for x264, x265,
+  libvpx, dav1d, libwebp and FFmpeg's scaler.
+- The `probe()`, `transcode()` and `extractFrames()` helpers.
 - The JSPI core by default where the runtime supports it. It is faster and
-  smaller than the Asyncify core.
+  smaller than the older Asyncify core. JSPI and Asyncify are two ways to run
+  FFmpeg's threads on one thread.
 - x265 in the single-thread cores, which need no `SharedArrayBuffer`, so the
-  page needs no COOP and COEP headers.
+  page needs no COOP and COEP headers (the two HTTP headers that enable it).
 - Presets for building a smaller core.
 
 What it costs: the wasm files are 4 to 10 percent larger to download than
@@ -55,6 +78,8 @@ rest.
 
 ## Which core
 
+A core is the compiled FFmpeg that the library downloads and runs.
+
 | core | needs | compared with `core` |
 | --- | --- | --- |
 | `core-jspi` (default with JSPI) | a current Chrome, Firefox, Safari or Node.js | smaller wasm, faster, less memory |
@@ -62,16 +87,11 @@ rest.
 | `core-mt` | `SharedArrayBuffer` (COOP and COEP headers) | slower and more memory on short jobs, faster on long re-encodes |
 | `core-audio` | nothing | audio only, much smaller wasm |
 
-The measured sizes, times and memory for each release are on
-[benchmark results](https://project516.dev/ffmpeg.wasm/docs/results). See
-[performance](https://project516.dev/ffmpeg.wasm/docs/performance) for which
-core to pick.
+See [choose a core](https://project516.dev/ffmpeg.wasm/docs/getting-started/cores)
+and the measured
+[benchmark results](https://project516.dev/ffmpeg.wasm/docs/results).
 
-## Install
-
-```sh
-pnpm add @project516/ffmpeg-wasm @project516/ffmpeg-wasm-util
-```
+## Packages
 
 The fork publishes these packages on npm under the `@project516` scope:
 
@@ -88,7 +108,11 @@ They replace `@ffmpeg/ffmpeg`, `@ffmpeg/util`, `@ffmpeg/core` and `@ffmpeg/core-
 ## Documentation
 
 - [Introduction](https://project516.dev/ffmpeg.wasm/docs/overview)
-- [Getting started](https://project516.dev/ffmpeg.wasm/docs/getting-started/installation)
+- [Installation](https://project516.dev/ffmpeg.wasm/docs/getting-started/installation)
+- [Convert a file](https://project516.dev/ffmpeg.wasm/docs/getting-started/usage)
+- [Subtitles and text](https://project516.dev/ffmpeg.wasm/docs/getting-started/subtitles-and-text)
+- [Bundlers and hosting](https://project516.dev/ffmpeg.wasm/docs/getting-started/setup)
+- [Errors](https://project516.dev/ffmpeg.wasm/docs/getting-started/errors)
 - [API](https://project516.dev/ffmpeg.wasm/docs/api/ffmpeg/)
 - [FAQ](https://project516.dev/ffmpeg.wasm/docs/faq)
 - [Build your own core](https://project516.dev/ffmpeg.wasm/docs/contribution/core)

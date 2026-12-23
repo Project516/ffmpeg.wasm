@@ -1,27 +1,39 @@
 # Performance
 
-ffmpeg.wasm is FFmpeg compiled to WebAssembly, so it is slower than native
-FFmpeg, even with the multithread core. The CI benchmark measures the gap on
-a few fixed transcodes. Its numbers are on
+ffmpeg.wasm is slower than native FFmpeg, even with the multithread core.
+Encoding is several times slower. Decoding and remuxing (changing the container
+without encoding) are closer. Start with the change that saves the most:
+
+```js
+// Change only the container. Nothing is encoded again.
+const mkv = await transcode(ffmpeg, file, { format: 'mkv', copyStreams: true });
+```
+
+## Make it faster {#make-it-faster}
+
+- **Do not encode when only the container changes.** Use `-c copy`, or
+  [`copyStreams: true`](/docs/getting-started/usage#copy-instead-of-encoding).
+  Two seconds of 720p video took 54 ms to copy in one test. Encoding it takes
+  seconds.
+- **Pick a faster encoder setting:** `-preset ultrafast` for x264,
+  `-deadline realtime` for VP9.
+- **For thumbnails, decode only keyframes** with `keyframesOnly: true`. Thirty
+  images from a 5 minute video took 0.4 seconds instead of 28.
+- **Re-encoding a long video? Try the multithread core.** It runs FFmpeg's
+  steps and encoders in parallel, at the cost of more memory and CPU. It is
+  slower on short jobs. See [choose a core](/docs/getting-started/cores).
+- **For big inputs that you only read in part,** [mount the file](/docs/getting-started/big-files).
+- **Load less.** Use the
+  [audio-only core](/docs/getting-started/cores#audio-only-core), or build a
+  smaller core with a [preset](/docs/presets).
+
+## Measurements
+
+The CI benchmark times a few fixed conversions in Node.js on a GitHub Actions
+runner, so browser results differ. The numbers are on
 [FATE and benchmark results](./results.md), and
-[FATE and benchmarks](./fate-and-benchmarks.md) explains how they are
-produced. The benchmark runs in Node.js on a GitHub Actions runner, not in a
-browser, so browser results will differ.
+[FATE and benchmarks](./fate-and-benchmarks.md) explains how they are measured.
 
-The `vp8-720p-to-mp4` case is the one closest to real work: `ffmpeg -i
-input.webm output.mp4` on 10 seconds of 720p VP8. The other cases transcode a
-1 second clip, so startup is a large part of their time.
-
-## Which core to use
-
-The multithread core pays a fixed cost on every run: it starts a pool of
-worker threads and reserves 1 GB of memory before it does any work. On a long
-transcode that cost is small and the threads win. On a short job it is most of
-the time, and a single-thread core is faster. The per-case numbers on
-[FATE and benchmark results](./results.md) show both.
-
-Use a single-thread core for remuxing (`-c copy`), probing, short clips,
-low-memory devices, and pages that are not cross-origin isolated. Prefer the
-JSPI core where the runtime supports it: it is faster and uses less memory
-than the Asyncify core. Use the multithread core to re-encode longer video on
-machines with spare cores and memory.
+The `vp8-720p-to-mp4` case is the closest to real work: `ffmpeg -i input.webm
+output.mp4` on 10 seconds of 720p VP8. The other cases use a 1 second clip, so
+startup is a large part of their time.

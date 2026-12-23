@@ -7,7 +7,15 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Paper from '@mui/material/Paper';
 
-# Migrating from @ffmpeg/* to @project516/ffmpeg-wasm*
+# Migrating from @ffmpeg/* to @project516/ffmpeg-wasm* {#migrating-from-ffmpeg-to-project516ffmpeg-wasm}
+
+Move an app from upstream's packages to this fork. For most apps it is a change
+of package names:
+
+```diff
+- import { FFmpeg } from "@ffmpeg/ffmpeg";
++ import { FFmpeg } from "@project516/ffmpeg-wasm";
+```
 
 This fork publishes under the `@project516` npm scope as `ffmpeg-wasm*`
 packages starting with 0.13.1, since it cannot publish to the upstream
