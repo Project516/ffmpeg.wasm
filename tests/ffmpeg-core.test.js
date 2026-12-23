@@ -190,7 +190,7 @@ describe(genName("SIMD"), () => {
   beforeEach(reset);
 
   for (const format of ["yuv420p", "yuv420p10le"]) {
-    it(`should decode and scale HEVC in ${format} to the same frames as the C code`, () => {
+    it(`should decode, rotate and scale HEVC in ${format} to the same frames as the C code`, () => {
       // The fade makes x265 use weighted prediction.
       expect(
         core.exec(
@@ -202,7 +202,7 @@ describe(genName("SIMD"), () => {
         expect(
           core.exec(
             ...flags, "-i", "simd.mp4", "-map", "0:v", "-map", "0:v", "-filter:v:0", "null",
-            "-filter:v:1", "scale=100:78,format=yuv420p", "-f", "framemd5", "simd.md5"
+            "-filter:v:1", "transpose=1,scale=78:100,format=yuv420p", "-f", "framemd5", "simd.md5"
           )
         ).to.equal(0);
         const frames = core.FS.readFile("simd.md5", { encoding: "utf8" });

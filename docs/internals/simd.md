@@ -24,9 +24,12 @@ its hot functions:
 - `wasm-msa.patch` builds the MSA kernels for `--arch=wasm`.
 - `wasm-swscale-vertical.patch` is FFmpeg pull request 27069 by Lucas Gelfond,
   unchanged. Remove it when an FFmpeg release includes it.
-- `wasm-swscale-horizontal.patch` adds the horizontal scaler to it, for 8 to
-  14-bit input. FFmpeg's `checkasm` only tests 8-bit input. For the rest,
+- `wasm-swscale.patch` adds the horizontal scaler to it, for 8 to 14-bit input,
+  and a faster vertical one. It also pads horizontal filters to a multiple of
+  four taps, as FFmpeg does for other CPUs, because leftover taps are slow. FFmpeg's `checkasm` only tests 8-bit input. For the rest,
   compare whole conversions with and without `-cpuflags 0`.
+- `wasm-transpose.patch` adds the 8x8 transpose that rotates video. `checkasm`
+  does not test it.
 - `wasm-hevc.patch` hooks up `src/hevc-wasm`.
 
 ## Rules
