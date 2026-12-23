@@ -17,6 +17,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - When FFmpeg aborts, such as on a failed assertion, the call rejects and the `FFmpeg` instance is unloaded, as after a trap. It used to resolve with a nonzero exit code and keep a core in an unknown state.
 - libtheora is 1.2.0 (was 1.1.1).
+- Decoding HEVC, such as phone videos, and scaling 10-bit video are faster. Motion compensation, deblocking, 10-bit SAO and the 10-bit scaler use WebAssembly SIMD.
 - The cores are slightly smaller to download. The demuxers, muxers, CLI code and HarfBuzz are built for size.
 
 ### Fixed
