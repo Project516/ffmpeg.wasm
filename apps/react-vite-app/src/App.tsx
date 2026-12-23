@@ -11,7 +11,7 @@ function App() {
   const load = async () => {
     const ffmpeg = ffmpegRef.current;
     ffmpeg.on("log", ({ message }) => {
-      if (messageRef.current) messageRef.current.innerHTML = message;
+      if (messageRef.current) messageRef.current.textContent = message;
     });
     await ffmpeg.load();
     setLoaded(true);

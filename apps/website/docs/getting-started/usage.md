@@ -33,7 +33,7 @@ function() {
         const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.21.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => {
-            messageRef.current.innerHTML = message;
+            messageRef.current.textContent = message;
             console.log(message);
         });
         // jsDelivr sends CORS headers, so the core loads from its URL
@@ -109,7 +109,7 @@ function() {
         const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core-mt@0.21.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => {
-            messageRef.current.innerHTML = message;
+            messageRef.current.textContent = message;
             console.log(message);
         });
         // The multithread core starts its threads from coreURL, and a page
@@ -178,7 +178,7 @@ function() {
         const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.21.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => {
-            messageRef.current.innerHTML = message;
+            messageRef.current.textContent = message;
             console.log(message);
         });
         // jsDelivr sends CORS headers, so the core loads from its URL
@@ -238,7 +238,7 @@ function() {
         const ffmpeg = ffmpegRef.current;
         // Listen to progress event instead of log.
         ffmpeg.on('progress', ({ progress, time }) => {
-            messageRef.current.innerHTML = `${progress * 100} % (transcoded time: ${time / 1000000} s)`;
+            messageRef.current.textContent = `${progress * 100} % (transcoded time: ${time / 1000000} s)`;
         });
         // jsDelivr sends CORS headers, so the core loads from its URL
         // directly, and the browser can reuse the compiled wasm next visit.
@@ -288,7 +288,7 @@ function() {
         const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.21.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => {
-            messageRef.current.innerHTML = message;
+            messageRef.current.textContent = message;
             console.log(message);
         });
         // jsDelivr sends CORS headers, so the core loads from its URL
@@ -358,7 +358,7 @@ function() {
         const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.21.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => {
-            messageRef.current.innerHTML = message;
+            messageRef.current.textContent = message;
             console.log(message);
         });
         // jsDelivr sends CORS headers, so the core loads from its URL
@@ -417,7 +417,7 @@ function() {
         const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.21.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => {
-            messageRef.current.innerHTML = message;
+            messageRef.current.textContent = message;
             console.log(message);
         });
         // jsDelivr sends CORS headers, so the core loads from its URL

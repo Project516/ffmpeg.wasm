@@ -25,3 +25,26 @@ export const wasmLoadError = (wasmURL: string, e: unknown): unknown =>
         cause: e,
       })
     : e;
+
+// Emscripten's FS throws objects that carry only a WASI errno.
+const ERRNO: Record<number, string> = {
+  2: "EACCES: permission denied",
+  8: "EBADF: bad file descriptor",
+  10: "EBUSY: resource busy",
+  20: "EEXIST: file exists",
+  28: "EINVAL: invalid argument",
+  31: "EISDIR: is a directory",
+  44: "ENOENT: no such file or directory",
+  51: "ENOSPC: no space left",
+  54: "ENOTDIR: not a directory",
+  55: "ENOTEMPTY: directory not empty",
+  63: "EPERM: operation not permitted",
+};
+
+/** The text a worker sends back for a failed call. */
+export const errorText = (e: unknown): string => {
+  const errno = (e as { errno?: unknown } | null)?.errno;
+  return typeof errno === "number"
+    ? `ErrnoError: ${ERRNO[errno] ?? `errno ${errno}`}`
+    : String(e);
+};

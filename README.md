@@ -6,9 +6,10 @@
 
 # ffmpeg.wasm
 
-FFmpeg compiled to WebAssembly, for browsers and Node.js. This is a
-maintained fork of [ffmpegwasm/ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm),
-which is no longer maintained.
+A faster, improved build of
+[ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) for browsers and
+Node.js. It encodes H.264 and VP9 about twice as fast as `@ffmpeg/core` 0.13.0,
+measured in Node.js on 5 second 720p clips.
 
 [![CI](https://github.com/Project516/ffmpeg.wasm/actions/workflows/CI.yml/badge.svg)](https://github.com/Project516/ffmpeg.wasm/actions/workflows/CI.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
@@ -17,19 +18,24 @@ which is no longer maintained.
 **[Try it in the playground](https://project516.dev/ffmpeg.wasm/playground)**.
 Files stay in your browser. Nothing is uploaded.
 
-What the fork adds:
+What this fork adds:
 
-- Current FFmpeg releases. Upstream stopped at FFmpeg 5.1.
-- A single-thread core that runs the current FFmpeg CLI without
-  `SharedArrayBuffer`, so the page needs no COOP and COEP headers.
-- A JSPI core, loaded by default where the browser supports JSPI. It is
-  faster and smaller than the Asyncify single-thread core.
-- FFmpeg's own FATE test suite and a benchmark run in CI against all three
-  cores.
+- SIMD code for x264, x265, libvpx, dav1d, libwebp and FFmpeg's scaler.
+- `probe()`, `transcode()` and `extractFrames()`, which need no FFmpeg
+  arguments.
+- The JSPI core by default where the runtime supports it. It is faster and
+  smaller than the Asyncify core.
+- x265 in the single-thread cores, which need no `SharedArrayBuffer`, so the
+  page needs no COOP and COEP headers.
+- Presets for building a smaller core.
+
+What it costs: the wasm files are 4 to 10 percent larger to download than
+`@ffmpeg/core` 0.13.0 with brotli, and the wrapper is AGPL where upstream's is
+MIT.
 
 ## Migrate from @ffmpeg/ffmpeg
 
-The API is the same. Swap the packages and the imports:
+The API is nearly the same. Swap the packages and the imports:
 
 ```diff
 - import { FFmpeg } from "@ffmpeg/ffmpeg";
@@ -75,7 +81,7 @@ The fork publishes these packages on npm under the `@project516` scope:
 - [`@project516/ffmpeg-wasm-core-jspi`](https://www.npmjs.com/package/@project516/ffmpeg-wasm-core-jspi): a faster single-thread core that uses JSPI, the default on a runtime with JSPI.
 - [`@project516/ffmpeg-wasm-types`](https://www.npmjs.com/package/@project516/ffmpeg-wasm-types): the TypeScript types.
 
-The packages are drop-in replacements for `@ffmpeg/ffmpeg`, `@ffmpeg/util`, `@ffmpeg/core`, and `@ffmpeg/core-mt`: change the import paths and keep the same API.
+They replace `@ffmpeg/ffmpeg`, `@ffmpeg/util`, `@ffmpeg/core` and `@ffmpeg/core-mt`. `@ffmpeg/ffmpeg` 0.13 has a few options this fork does not, such as NODEFS mounts and `load({ threads })`, and rejects with `Error` objects where this fork rejects with strings.
 
 ## Documentation
 

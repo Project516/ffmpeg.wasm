@@ -69,7 +69,8 @@ const readInput = async (
 ): Promise<{ data: Uint8Array; ext: string }> => {
   if (input instanceof Uint8Array) {
     // writeFile() transfers the buffer to the worker, so hand it a copy.
-    return { data: input.slice(), ext: "" };
+    // slice() on a Node.js Buffer does not copy.
+    return { data: new Uint8Array(input), ext: "" };
   }
   if (input instanceof URL) {
     if (input.protocol === "file:" && isNode()) {

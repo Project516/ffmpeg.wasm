@@ -2,8 +2,9 @@
 
 FFmpeg compiled to WebAssembly, plus a small TypeScript wrapper
 (`@project516/ffmpeg-wasm`, `@project516/ffmpeg-wasm-util`) that runs it in
-browsers and Node.js. A maintained fork of the abandoned
-`ffmpegwasm/ffmpeg.wasm`.
+browsers and Node.js. An independent fork of `ffmpegwasm/ffmpeg.wasm`, which is
+active again. Port its fixes one at a time, because the two cores share little
+code.
 
 ## What we keep
 

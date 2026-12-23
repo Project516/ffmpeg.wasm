@@ -48,6 +48,15 @@ const isRemoteURL = (file: string): boolean =>
 const readFromBlobOrFile = async (blob: Blob | File): Promise<Uint8Array> =>
   new Uint8Array(await blob.arrayBuffer());
 
+// An HTTP error page is not the file that was asked for.
+const fetchOk = async (url: string | URL): Promise<Response> => {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`could not fetch ${String(url)}: HTTP ${response.status}`);
+  }
+  return response;
+};
+
 /**
  * An util function to fetch data from url string, base64, URL, File or Blob format.
  *
@@ -84,12 +93,12 @@ export const fetchFile = async (
       data = await readLocalFile(file);
     } else {
       /* From base64 data URL or remote server/URL, fetch() handles both */
-      data = await (await fetch(file)).arrayBuffer();
+      data = await (await fetchOk(file)).arrayBuffer();
     }
   } else if (file instanceof URL) {
     data = isNode() && file.protocol === "file:" ?
       await readLocalFile(file) :
-      await (await fetch(file)).arrayBuffer();
+      await (await fetchOk(file)).arrayBuffer();
   } else if (file instanceof File || file instanceof Blob) {
     data = await readFromBlobOrFile(file);
   } else {
@@ -131,7 +140,7 @@ export const downloadWithProgress = async (
   url: string | URL,
   cb?: ProgressCallback
 ): Promise<ArrayBuffer> => {
-  const resp = await fetch(url);
+  const resp = await fetchOk(url);
   const fallback = resp.clone();
   let buf;
 
@@ -214,7 +223,7 @@ export const toBlobURL = async (
   }
   const buf = progress
     ? await downloadWithProgress(url, cb)
-    : await (await fetch(url)).arrayBuffer();
+    : await (await fetchOk(url)).arrayBuffer();
   const blob = new Blob([buf], { type: mimeType });
   return URL.createObjectURL(blob);
 };
