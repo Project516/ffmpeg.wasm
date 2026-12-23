@@ -21,6 +21,17 @@ export interface FFMessageLoadConfig {
    */
   wasmURL?: string;
   /**
+   * The content of `ffmpeg-core.js`, used instead of `coreURL`. For a page that
+   * already has the file, such as an offline app, or an extension that fetches
+   * it itself. Browser only: under Node.js, pass a path as `coreURL`.
+   */
+  coreData?: Blob | ArrayBuffer | Uint8Array;
+  /**
+   * The content of `ffmpeg-core.wasm`, used instead of `wasmURL`. Pass
+   * `coreData` or `coreURL` of the same core with it. Browser only.
+   */
+  wasmData?: Blob | ArrayBuffer | Uint8Array;
+  /**
    * `ffmpeg-core.worker.js` URL.
    *
    * @deprecated Multi-threaded cores built with emsdk >= 3.1.68 fold the

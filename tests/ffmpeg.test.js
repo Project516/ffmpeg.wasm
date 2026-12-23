@@ -312,6 +312,24 @@ describe(genName("FFmpeg.exec()"), function () {
   });
 });
 
+describe(genName("load() from data"), function () {
+  it("loads a core passed as bytes and as a Blob", async () => {
+    const fetchCore = (url) => fetch(url).then((response) => response.arrayBuffer());
+    const coreData = new Uint8Array(await fetchCore(CORE_URL));
+    const wasmData = new Blob([await fetchCore(CORE_URL.replace(/\.js$/, ".wasm"))]);
+    const ffmpeg = new FFmpeg();
+    try {
+      expect(await ffmpeg.load({ coreData, wasmData })).to.be.true;
+      expect(await ffmpeg.load({ coreData, wasmData })).to.be.false;
+      expect(await ffmpeg.exec(["-version"])).to.equal(0);
+      ffmpeg.terminate();
+      expect(await ffmpeg.load({ coreData, wasmData })).to.be.true;
+    } finally {
+      ffmpeg.terminate();
+    }
+  });
+});
+
 describe(genName("ES module core"), function () {
   it("loads in the bundled worker", async () => {
     const ffmpeg = new FFmpeg();

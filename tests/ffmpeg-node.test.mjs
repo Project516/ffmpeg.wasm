@@ -238,6 +238,27 @@ describe(genName("FFmpeg"), function () {
     expect(logs.length).to.not.equal(0);
   });
 
+  it("gives a call only its own log and progress events", async () => {
+    const run = async (size) => {
+      const messages = [];
+      const progress = [];
+      const code = await ffmpeg.exec(
+        ["-f", "lavfi", "-i", `testsrc=d=0.2:s=${size}`, "-f", "null", "-"],
+        -1,
+        {
+          onLog: ({ message }) => messages.push(message),
+          onProgress: (event) => progress.push(event),
+        }
+      );
+      expect(code).to.equal(0);
+      expect(progress).to.not.have.lengthOf(0);
+      return messages.join("\n");
+    };
+    const [a, b] = await Promise.all([run("16x16"), run("32x32")]);
+    expect(a).to.include("16x16").and.not.include("32x32");
+    expect(b).to.include("32x32").and.not.include("16x16");
+  });
+
   it("writes and reads a text file", async () => {
     await ffmpeg.writeFile("/hello.txt", "hello world");
     const data = await ffmpeg.readFile("/hello.txt", "utf8");
