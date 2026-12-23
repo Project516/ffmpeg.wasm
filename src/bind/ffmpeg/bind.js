@@ -54,7 +54,9 @@ Module["onAbort"] = (what) => {
  * Functions
  */
 
-function stringToPtr(str) {
+function stringToPtr(value) {
+  // Without this a number becomes an empty argument.
+  const str = String(value);
   const len = Module["lengthBytesUTF8"](str) + 1;
   const ptr = Module["_malloc"](len);
   Module["stringToUTF8"](str, ptr, len);

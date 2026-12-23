@@ -66,7 +66,7 @@ const importCore = async (url: string): Promise<string> => {
       // when web worker type is `module`.
       self.createFFmpegCore = (
         (await import(
-          /* @vite-ignore */ /* turbopackIgnore: true */ url
+          /* webpackIgnore: true */ /* @vite-ignore */ /* turbopackIgnore: true */ url
         )) as ImportedFFmpegCoreModuleFactory
       ).default;
 

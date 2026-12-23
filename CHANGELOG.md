@@ -26,6 +26,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A command after one with `-vstats` or `-vstats_file` crashed the core.
 - A command no longer writes to the `-progress` file of an earlier command that failed.
 - `ffprobe -version` and its banner say `ffprobe`.
+- `-max_alloc`, `-cpuflags` and `-cpucount` no longer apply to later commands. After a small `-max_alloc`, every later command failed with `Out of memory`.
+- An ES module core loads when webpack bundles the worker, and with the UMD build. It failed with `Cannot find module`.
+- A number in the `exec()` arguments is converted to a string. It became an empty argument.
 - `fetchFile()`, `toBlobURL()` and `downloadWithProgress()` reject on an HTTP error status instead of returning the error page.
 - A call with a signal that is already aborted rejects without running.
 - `writeFile()` and `write()` no longer empty the rest of a buffer when given a view of part of it, and accept a small Node.js `Buffer`. The helpers accept one too.

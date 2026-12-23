@@ -1,6 +1,3 @@
-const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
-
 let core;
 
 const genName = (name) => `[ffmpeg-core][${FFMPEG_TYPE}] ${name}`;
@@ -169,8 +166,7 @@ describe(genName("encoders and filters from libraries"), () => {
   }
 
   it("should draw text", () => {
-    // The font's only glyph, A, is a filled box.
-    core.FS.writeFile("box.ttf", readFileSync(join(__dirname, "fixtures/box.ttf")));
+    core.FS.writeFile("box.ttf", b64ToUint8Array(BOX_TTF));
     const draw = (text) => {
       expect(
         core.exec(
@@ -210,6 +206,12 @@ describe(genName("exec() argv"), () => {
   // ffmpeg reads argv[argc] when the last argument is an option, so it must be
   // NULL. Fill every allocation exec() makes with a bad pointer to catch a
   // missing terminator, which otherwise depends on what the heap held before.
+  it("should accept a number as an argument", () => {
+    expect(
+      core.exec("-f", "lavfi", "-t", 0.1, "-i", "testsrc=s=16x16", "-f", "null", "-")
+    ).to.equal(0);
+  });
+
   it("should end argv with NULL", () => {
     const malloc = core._malloc;
     core._malloc = (size) => {
@@ -335,6 +337,12 @@ describe(genName("state between calls"), () => {
     expect(core.exec("-i", "video.mp4", "video.avi")).to.equal(0);
     expect(core.FS.stat("progress.log").size).to.equal(size);
     core.FS.unlink("progress.log");
+    core.FS.unlink("video.avi");
+  });
+
+  it("should not keep -max_alloc", () => {
+    core.exec("-max_alloc", "1000", "-i", "video.mp4", "-f", "null", "-");
+    expect(core.exec("-i", "video.mp4", "video.avi")).to.equal(0);
     core.FS.unlink("video.avi");
   });
 

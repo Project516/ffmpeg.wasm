@@ -1,8 +1,16 @@
 diff --git a/fftools/cmdutils.c b/fftools/cmdutils.c
-index 116988e..6b548e3 100644
+index 116988e..5b1c180 100644
 --- a/fftools/cmdutils.c
 +++ b/fftools/cmdutils.c
-@@ -57,6 +57,14 @@ AVDictionary *format_opts, *codec_opts;
+@@ -36,6 +36,7 @@
+ #include "libavutil/avassert.h"
+ #include "libavutil/avstring.h"
+ #include "libavutil/bprint.h"
++#include "libavutil/cpu.h"
+ #include "libavutil/display.h"
+ #include "libavutil/getenv_utf8.h"
+ #include "libavutil/mem.h"
+@@ -57,6 +58,17 @@ AVDictionary *format_opts, *codec_opts;
  
  int hide_banner = 0;
  
@@ -12,13 +20,16 @@ index 116988e..6b548e3 100644
 +    av_log_set_level(AV_LOG_INFO);
 +    av_log_set_flags(0);
 +    av_log_set_callback(av_log_default_callback);
++    av_max_alloc(INT_MAX);
++    av_force_cpu_flags(-1);
++    av_cpu_force_count(-1);
 +}
 +
  void uninit_opts(void)
  {
      av_dict_free(&swr_opts);
 diff --git a/fftools/cmdutils.h b/fftools/cmdutils.h
-index 85b468f..337abdd 100644
+index 85b468f..ce9635e 100644
 --- a/fftools/cmdutils.h
 +++ b/fftools/cmdutils.h
 @@ -37,12 +37,12 @@
@@ -41,9 +52,9 @@ index 85b468f..337abdd 100644
                       int log_level);
  
 +/*
-+ * Reset cmdutils.c's cross-program state (hide_banner and the log level,
-+ * flags and callback) so a later ffmpeg()/ffprobe() call in the same module
-+ * does not inherit it from an earlier one.
++ * Reset cmdutils.c's cross-program state (hide_banner and the libavutil
++ * settings that options change) so a later ffmpeg()/ffprobe() call in the
++ * same module does not inherit it from an earlier one.
 + */
 +void cmdutils_reset(void);
 +

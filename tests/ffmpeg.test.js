@@ -312,6 +312,18 @@ describe(genName("FFmpeg.exec()"), function () {
   });
 });
 
+describe(genName("ES module core"), function () {
+  it("loads in the bundled worker", async () => {
+    const ffmpeg = new FFmpeg();
+    try {
+      expect(await ffmpeg.load({ coreURL: CORE_URL.replace("/umd/", "/esm/") })).to.be.true;
+      expect(await ffmpeg.exec(["-version"])).to.equal(0);
+    } finally {
+      ffmpeg.terminate();
+    }
+  });
+});
+
 describe(genName("queued commands"), function () {
   it("run without running out of threads", async () => {
     const ffmpeg = await createFFmpeg();
