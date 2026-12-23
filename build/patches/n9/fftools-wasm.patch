@@ -1,26 +1,11 @@
 diff --git a/fftools/cmdutils.c b/fftools/cmdutils.c
-index 116988e..23da068 100644
+index 116988e..6b548e3 100644
 --- a/fftools/cmdutils.c
 +++ b/fftools/cmdutils.c
-@@ -29,6 +29,8 @@
-    Studio) will not omit unused inline functions and create undefined
-    references to libraries that are not being built. */
- 
-+#include <emscripten.h>
-+
- #include "config.h"
- #include "libavformat/avformat.h"
- #include "libswscale/swscale.h"
-@@ -57,6 +59,20 @@ AVDictionary *format_opts, *codec_opts;
+@@ -57,6 +57,14 @@ AVDictionary *format_opts, *codec_opts;
  
  int hide_banner = 0;
  
-+void wasm_exit(int code)
-+{
-+    EM_ASM({ Module.ret = $0; }, code);
-+    abort();
-+}
-+
 +void cmdutils_reset(void)
 +{
 +    hide_banner = 0;
@@ -33,7 +18,7 @@ index 116988e..23da068 100644
  {
      av_dict_free(&swr_opts);
 diff --git a/fftools/cmdutils.h b/fftools/cmdutils.h
-index 85b468f..a5e7362 100644
+index 85b468f..337abdd 100644
 --- a/fftools/cmdutils.h
 +++ b/fftools/cmdutils.h
 @@ -37,12 +37,12 @@
@@ -51,19 +36,10 @@ index 85b468f..a5e7362 100644
  
  extern AVDictionary *sws_dict;
  extern AVDictionary *swr_opts;
-@@ -557,4 +557,20 @@ void dump_dictionary(void *ctx, const AVDictionary *m,
+@@ -557,4 +557,11 @@ void dump_dictionary(void *ctx, const AVDictionary *m,
                       const char *name, const char *indent,
                       int log_level);
  
-+/*
-+ * ffmpeg.wasm runs ffmpeg()/ffprobe() as functions inside a long-lived
-+ * emscripten module instead of a process, so a bare exit() would tear down
-+ * the whole runtime. wasm_exit() stores the exit code where bind.js reads it
-+ * (Module.ret) and then aborts, which bind.js's exec()/ffprobe() wrappers
-+ * catch as a JS exception instead of letting it escape.
-+ */
-+void wasm_exit(int code);
-+
 +/*
 + * Reset cmdutils.c's cross-program state (hide_banner and the log level,
 + * flags and callback) so a later ffmpeg()/ffprobe() call in the same module
@@ -73,7 +49,7 @@ index 85b468f..a5e7362 100644
 +
  #endif /* FFTOOLS_CMDUTILS_H */
 diff --git a/fftools/ffmpeg.c b/fftools/ffmpeg.c
-index 186b549..503152c 100644
+index 186b549..dff9032 100644
 --- a/fftools/ffmpeg.c
 +++ b/fftools/ffmpeg.c
 @@ -32,6 +32,7 @@
@@ -103,15 +79,6 @@ index 186b549..503152c 100644
 +int program_birth_year = 2000;
  
  FILE *vstats_file;
- 
-@@ -155,7 +158,7 @@ sigterm_handler(int sig)
-         ret = write(2/*STDERR_FILENO*/, "Received > 3 system signals, hard exiting\n",
-                     strlen("Received > 3 system signals, hard exiting\n"));
-         if (ret < 0) { /* Do nothing */ };
--        exit(123);
-+        wasm_exit(123);
-     }
- }
  
 @@ -583,6 +586,56 @@ void update_benchmark(const char *fmt, ...)
      }
