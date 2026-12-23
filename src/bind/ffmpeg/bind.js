@@ -143,9 +143,14 @@ function runCommand(fn, args) {
   const threadFailed = new Promise((_, reject) => {
     Module["pfiberFail"] = reject;
   });
-  return Promise.race([call, threadFailed])
-    .finally(cleanUp)
-    .then(() => Module["ret"]);
+  // Read ret in the same step as cleanUp(), which lets the next command start.
+  return Promise.race([call, threadFailed]).then(
+    () => (cleanUp(), Module["ret"]),
+    (e) => {
+      cleanUp();
+      throw e;
+    }
+  );
 }
 
 function exec(..._args) {

@@ -489,7 +489,8 @@ next call. The command's own exit code is `1`, but the promise has already
 rejected, so you do not see it. Without `SharedArrayBuffer`, such as the
 single-thread core on a page that is not cross-origin isolated, the command
 keeps running in the worker, and later calls wait for it to finish. `ffprobe()`
-accepts a signal but, like its `timeout`, does not stop a running command.
+behaves the same way. A `timeout` stops either one without
+`SharedArrayBuffer`.
 
 ```ts
 const controller = new AbortController();

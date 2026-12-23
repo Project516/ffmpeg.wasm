@@ -19,7 +19,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Encoding 4:4:4 video with `libtheora` crashed the core.
-- `ffprobe()` stops at its timeout and when its signal aborts.
+- `ffprobe()` stops at its timeout, and when its signal aborts if `SharedArrayBuffer` is available, as `exec()` does. Without it, an abort only rejects the promise.
 - When a thread of the multithread core crashes, the call rejects with a `RuntimeError` and the instance is unloaded. It rejected with a `TypeError` and stayed loaded.
 - Many `exec()` calls in a row on the multithread core no longer run out of threads.
 - `load()` of the multithread core on a page that is not cross-origin isolated rejects instead of waiting forever.
