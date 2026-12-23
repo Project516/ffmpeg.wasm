@@ -330,24 +330,18 @@ export const transcode = async (
     withLogTail(ffmpeg, async (tail) => {
       const outputPath = `${dir}/output.${format.toLowerCase()}`;
       const { onProgress } = options;
-      if (onProgress) ffmpeg.on("progress", onProgress);
-      let code: number;
-      try {
-        const deadline = timeout && performance.now() + timeout;
-        const run = (copyArgs: string[]) =>
-          ffmpeg.exec(
-            [...before, "-i", inputPath, ...copyArgs, ...after, outputPath],
-            deadline && Math.max(1, Math.ceil(deadline - performance.now())),
-            { signal }
-          );
-        code = await run(copy);
-        // The muxer rejects a stream its container cannot hold. Encode then.
-        if (code !== 0 && copy.length && !(deadline && performance.now() >= deadline)) {
-          tail.length = 0;
-          code = await run([]);
-        }
-      } finally {
-        if (onProgress) ffmpeg.off("progress", onProgress);
+      const deadline = timeout && performance.now() + timeout;
+      const run = (copyArgs: string[]) =>
+        ffmpeg.exec(
+          [...before, "-i", inputPath, ...copyArgs, ...after, outputPath],
+          deadline && Math.max(1, Math.ceil(deadline - performance.now())),
+          { signal, onProgress }
+        );
+      let code = await run(copy);
+      // The muxer rejects a stream its container cannot hold. Encode then.
+      if (code !== 0 && copy.length && !(deadline && performance.now() >= deadline)) {
+        tail.length = 0;
+        code = await run([]);
       }
       if (code !== 0) throw failure("transcode", code, tail);
       return (await ffmpeg.readFile(outputPath, "binary", { signal })) as Uint8Array;

@@ -126,6 +126,18 @@ blob on every load. A core on another origin needs CORS headers in both cases,
 and jsDelivr sends them. You need `toBlobURL()` for the
 [multithread core](/docs/getting-started/cores#multithread-core) from a CDN.
 
+### Load a core you already have {#load-from-data}
+
+An offline app or a browser extension may already hold the core's two files as a
+`Blob` or bytes. Pass them to `load()` (available from 0.22.0):
+
+```js
+await ffmpeg.load({ coreData, wasmData });
+```
+
+Use the files of the build your bundler needs, as for a URL: `dist/esm` with
+Vite, `dist/umd` with a script tag. In Node.js, pass a path as `coreURL` instead.
+
 ## Browser extensions (Manifest V3) {#browser-extensions}
 
 :::caution
