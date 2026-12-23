@@ -12,6 +12,7 @@ import {
   ProgressEvent,
   LogEventCallback,
   ProgressEventCallback,
+  Bytes,
   FileData,
   FFFSType,
   FFFSMountOptions,
@@ -41,6 +42,12 @@ const resolveWorkerURL = (url: string): URL => {
 
 type FFMessageOptions = {
   signal?: AbortSignal;
+};
+
+type ReadFileMethod = {
+  (path: string, encoding?: "binary", options?: FFMessageOptions): Promise<Bytes>;
+  (path: string, encoding: "utf8", options?: FFMessageOptions): Promise<string>;
+  (path: string, encoding?: string, options?: FFMessageOptions): Promise<FileData>;
 };
 
 type CommandListeners = {
@@ -626,12 +633,12 @@ export class FFmpeg {
     length: number,
     position?: number,
     { signal }: FFMessageOptions = {}
-  ): Promise<Uint8Array> =>
+  ): Promise<Bytes> =>
     this.#send(
       { type: FFMessageType.READ, data: { fd, length, position } },
       undefined,
       signal
-    ) as Promise<Uint8Array>;
+    ) as Promise<Bytes>;
 
   /**
    * Write `data` at `position`, or where the last read or write ended.
@@ -698,29 +705,25 @@ export class FFmpeg {
   };
 
   /**
-   * Read data from ffmpeg.wasm.
+   * Read data from ffmpeg.wasm. The second argument is the encoding:
+   * - `"binary"`, the default: resolves to a `Uint8Array`.
+   * - `"utf8"`: resolves to a string.
    *
    * @example
    * ```ts
    * const ffmpeg = new FFmpeg();
    * await ffmpeg.load();
    * const data = await ffmpeg.readFile("video.mp4");
+   * const text = await ffmpeg.readFile("subtitles.srt", "utf8");
    * ```
    *
    * @category File System
    */
-  public readFile = (
+  public readFile: ReadFileMethod = (
     path: string,
-    /**
-     * File content encoding, supports two encodings:
-     * - utf8: read file as text file, return data in string type.
-     * - binary: read file as binary file, return data in Uint8Array type.
-     *
-     * @defaultValue binary
-     */
     encoding = "binary",
     { signal }: FFMessageOptions = {}
-  ): Promise<FileData> =>
+  ) =>
     this.#send(
       {
         type: FFMessageType.READ_FILE,
@@ -728,7 +731,8 @@ export class FFmpeg {
       },
       undefined,
       signal
-    ) as Promise<FileData>;
+      // The overloads say which of the two an encoding gives.
+    ) as Promise<never>;
 
   /**
    * Delete a file.

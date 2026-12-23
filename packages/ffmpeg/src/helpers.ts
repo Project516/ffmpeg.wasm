@@ -6,7 +6,7 @@ import type {
   TranscodeOptions,
 } from "@project516/ffmpeg-wasm-types";
 import type { FFmpeg } from "./classes.js";
-import { FFFSType, type LogEvent } from "./types.js";
+import { FFFSType, type Bytes, type LogEvent } from "./types.js";
 
 export type {
   ExtractFramesOptions,
@@ -262,7 +262,7 @@ export const probe = (
       let result: ProbeResult | undefined;
       try {
         const json = await ffmpeg.readFile(outputPath, "utf8", { signal });
-        result = JSON.parse(json as string) as ProbeResult;
+        result = JSON.parse(json) as ProbeResult;
       } catch {
         // handled below
       }
@@ -290,7 +290,7 @@ export const transcode = async (
   ffmpeg: HelperFFmpeg,
   input: MediaInput,
   options: TranscodeOptions
-): Promise<Uint8Array> => {
+): Promise<Bytes> => {
   const { format } = options;
   if (typeof format !== "string" || !/^[A-Za-z0-9]{1,10}$/.test(format)) {
     throw new TypeError("format must be a file extension such as mp4 or webm");
@@ -344,7 +344,7 @@ export const transcode = async (
         code = await run([]);
       }
       if (code !== 0) throw failure("transcode", code, tail);
-      return (await ffmpeg.readFile(outputPath, "binary", { signal })) as Uint8Array;
+      return ffmpeg.readFile(outputPath, "binary", { signal });
     }),
     // A stream copy of a mounted file takes over twice as long.
     { mount: false }
@@ -368,7 +368,7 @@ export const extractFrames = async (
   ffmpeg: HelperFFmpeg,
   input: MediaInput,
   options: ExtractFramesOptions = {}
-): Promise<Uint8Array[]> => {
+): Promise<Bytes[]> => {
   const format = options.format ?? "png";
   if (!["png", "jpg", "webp"].includes(format)) {
     throw new TypeError("format must be png, jpg or webp");
@@ -409,9 +409,9 @@ export const extractFrames = async (
         .map(({ name }) => name)
         .filter((name) => name.startsWith("frame-"))
         .sort((a, b) => frameNumber(a) - frameNumber(b));
-      const frames: Uint8Array[] = [];
+      const frames: Bytes[] = [];
       for (const name of names) {
-        frames.push((await ffmpeg.readFile(`${dir}/${name}`, "binary", { signal })) as Uint8Array);
+        frames.push(await ffmpeg.readFile(`${dir}/${name}`, "binary", { signal }));
       }
       return frames;
     }),

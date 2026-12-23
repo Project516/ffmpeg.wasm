@@ -220,6 +220,11 @@ export interface ProgressEvent {
 
 export type ExitCode = number;
 export type ErrorMessage = string;
+/**
+ * Bytes in memory of their own, never shared, so they fit `new Blob([bytes])`.
+ * This is `Uint8Array<ArrayBuffer>` from TypeScript 5.7, and `Uint8Array` before.
+ */
+export type Bytes = ReturnType<typeof Uint8Array.from>;
 export type FileData = Uint8Array | string;
 export type IsFirst = boolean;
 export type OK = boolean;
