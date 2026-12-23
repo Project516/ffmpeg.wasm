@@ -88,12 +88,12 @@ COPY build/ogg.sh /src/build.sh
 RUN bash -x /src/build.sh
 
 # Build theora
-# ffmpegwasm mirror tag matches upstream xiph/theora byte-for-byte; build
-# from canonical upstream. No release since v1.1.1 (2010).
+# 1.1.1 calls a function through a mismatched pointer type for 4:4:4 video,
+# which traps in wasm.
 FROM emsdk-base AS theora-builder
 COPY --from=ogg-builder $INSTALL_DIR $INSTALL_DIR
-ENV THEORA_BRANCH=v1.1.1
-ENV THEORA_COMMIT=7ffd8b2ecfc2d93ae5e16028e7528e609266bfbf
+ENV THEORA_BRANCH=v1.2.0
+ENV THEORA_COMMIT=8e4808736e9c181b971306cc3f05df9e61354004
 ADD https://github.com/xiph/theora.git#$THEORA_COMMIT /src
 COPY build/theora.sh /src/build.sh
 RUN bash -x /src/build.sh
@@ -161,8 +161,10 @@ RUN bash -x /src/build.sh
 # Build harfbuzz
 # Pinned to 8.5.0, the last release before harfbuzz dropped its autotools
 # build (9.0.0 is meson-only). Jumping further needs build/harfbuzz.sh
-# rewritten around meson + an emscripten cross file.
+# rewritten around meson + an emscripten cross file. FFmpeg's drawtext needs
+# its FreeType functions.
 FROM emsdk-base AS harfbuzz-builder
+COPY --from=freetype2-builder $INSTALL_DIR $INSTALL_DIR
 ENV HARFBUZZ_BRANCH=8.5.0
 ENV HARFBUZZ_COMMIT=30485ee8c3d43c553afb9d78b9924cb71c8d2f19
 ADD https://github.com/harfbuzz/harfbuzz.git#$HARFBUZZ_COMMIT /src

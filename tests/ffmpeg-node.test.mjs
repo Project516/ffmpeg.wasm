@@ -486,6 +486,37 @@ describe(genName("exec() abort signal"), function () {
   });
 });
 
+describe(genName("ffprobe() abort signal"), function () {
+  this.timeout(60000);
+
+  it("stops the running command and frees the worker", async () => {
+    const ffmpeg = new FFmpeg();
+    await load(ffmpeg);
+    try {
+      const controller = new AbortController();
+      const started = new Promise((resolve) => ffmpeg.on("log", resolve));
+      // Never ends on its own, so a later call only returns if abort stopped it.
+      const running = ffmpeg.ffprobe(
+        ["-f", "lavfi", "-count_packets", "-show_streams", "testsrc=s=16x16"],
+        -1,
+        { signal: controller.signal }
+      );
+      await started;
+      controller.abort();
+      let error;
+      try {
+        await running;
+      } catch (e) {
+        error = e;
+      }
+      expect(error.name).to.equal("AbortError");
+      expect(await ffmpeg.exec(["-h"])).to.equal(0);
+    } finally {
+      ffmpeg.terminate();
+    }
+  });
+});
+
 describe(genName("FFmpeg.terminate()"), function () {
   this.timeout(60000);
 

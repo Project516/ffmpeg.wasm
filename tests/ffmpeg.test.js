@@ -312,6 +312,41 @@ describe(genName("FFmpeg.exec()"), function () {
   });
 });
 
+describe(genName("queued commands"), function () {
+  it("run without running out of threads", async () => {
+    const ffmpeg = await createFFmpeg();
+    try {
+      await ffmpeg.writeFile("video.mp4", b64ToUint8Array(VIDEO_1S_MP4));
+      const results = await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          ffmpeg.exec(["-i", "video.mp4", "-c:v", "libx264", `${i}.mp4`])
+        )
+      );
+      expect(results).to.deep.equal(Array(10).fill(0));
+    } finally {
+      ffmpeg.terminate();
+    }
+  });
+});
+
+describe(genName("multithread core without isolation"), function () {
+  it("rejects load() with the reason", async function () {
+    if (window.crossOriginIsolated || FFMPEG_TYPE !== "st") this.skip();
+    const ffmpeg = new FFmpeg();
+    let error;
+    try {
+      await ffmpeg.load({
+        coreURL: `${location.origin}/packages/core-mt/dist/umd/ffmpeg-core.js`,
+      });
+    } catch (e) {
+      error = e;
+    } finally {
+      ffmpeg.terminate();
+    }
+    expect(String(error)).to.match(/isolated|SharedArrayBuffer|shared/i);
+  });
+});
+
 describe(genName("helpers (probe(), transcode(), extractFrames())"), function () {
   let ffmpeg;
   let video;

@@ -177,9 +177,11 @@ const exec = ({
 const ffprobe = ({
   args,
   timeout = -1,
+  abortFlag,
 }: FFMessageExecData): Promise<ExitCode> =>
   queueCommand(async () => {
     ffmpeg.setTimeout(timeout);
+    if (abortFlag) ffmpeg.setAbortFlag(abortFlag);
     try {
       await ffmpeg.ffprobe(...args);
       return ffmpeg.ret;
