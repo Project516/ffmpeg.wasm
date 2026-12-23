@@ -103,7 +103,7 @@ export const linkURL = async (
           done += part.length;
         }
       } catch (e) {
-        console.error(`ffmpeg.wasm: failed to read ${url}:`, e);
+        console.error("ffmpeg.wasm: failed to read", url, e);
         // Anything else thrown here would unwind through the core.
         throw new core.FS.ErrnoError(EIO);
       }
