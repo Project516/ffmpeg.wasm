@@ -77,5 +77,6 @@ In Node.js, pass the path from
 `require.resolve('@project516/ffmpeg-wasm-core-audio')` as `coreURL`.
 
 It has no video encoders. For a file with cover art, add `-vn` to drop the
-cover or `-c:v copy` to keep it. The [`audio` preset](/docs/presets) lists
-the formats it reads and writes.
+cover. To keep it in mp3, flac, m4a, mp4, mov or Matroska output, add
+`-c:v copy` instead. Ogg and WebM output needs `-vn`. The
+[`audio` preset](/docs/presets) lists the formats it reads and writes.
