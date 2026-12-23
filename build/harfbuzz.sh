@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-CFLAGS="$CFLAGS -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR"
+# Text shaping is not hot, so it is built for size.
+CFLAGS="$CFLAGS -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR -Oz"
 
 # A hacky way to disable pthread
 if [[ "$FFMPEG_ST" == "yes" ]]; then
