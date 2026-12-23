@@ -806,6 +806,11 @@ describe(genName("createOutputStream()"), function () {
     expect(names).to.not.include("cancel.mp4");
   });
 
+  it("rejects linkURL(), which needs a browser", async () => {
+    const error = await failure(ffmpeg.linkURL("/in.mp4", "https://example.com/a.mp4"));
+    expect(error).to.include("only works in browsers");
+  });
+
   it("does not replace an existing file", async () => {
     await ffmpeg.writeFile("/taken", "x");
     expect(await failure(ffmpeg.createOutputStream("/taken"))).to.include("EEXIST");

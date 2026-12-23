@@ -23,6 +23,7 @@ import type {
   FFMessageUnmountData,
   FFMessageOutputStreamData,
   FFMessageCloseOutputStreamData,
+  FFMessageLinkURLData,
   CallbackData,
   IsFirst,
   OK,
@@ -40,6 +41,7 @@ import {
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
 import { createOutputStream, failOutputStreams } from "./streams.js";
+import { linkURL } from "./remote.js";
 
 if (!parentPort) {
   throw new Error(
@@ -341,6 +343,9 @@ const handleMessage = async ({ id, type, data }: FFMessage): Promise<void> => {
         break;
       case FFMessageType.CLOSE_OUTPUT_STREAM:
         result = failOutputStreams((data as FFMessageCloseOutputStreamData).streamId);
+        break;
+      case FFMessageType.LINK_URL:
+        result = await linkURL(ffmpeg, data as FFMessageLinkURLData);
         break;
       default:
         throw ERROR_UNKNOWN_MESSAGE_TYPE;
