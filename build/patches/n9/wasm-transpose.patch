@@ -1,0 +1,105 @@
+--- a/libavfilter/transpose.h
++++ b/libavfilter/transpose.h
+@@ -45,6 +45,7 @@ typedef struct TransVtable {
+                             int w, int h);
+ } TransVtable;
+ 
++void ff_transpose_init_wasm(TransVtable *v, int pixstep);
+ void ff_transpose_init_x86(TransVtable *v, int pixstep);
+ 
+ #endif
+--- a/libavfilter/vf_transpose.c
++++ b/libavfilter/vf_transpose.c
+@@ -28,6 +28,7 @@
+ #include <stdio.h>
+ 
+ #include "libavutil/avassert.h"
++#include "libavutil/cpu.h"
+ #include "libavutil/imgutils.h"
+ #include "libavutil/internal.h"
+ #include "libavutil/intreadwrite.h"
+@@ -237,6 +238,11 @@ static int config_props_output(AVFilterLink *outlink)
+         }
+     }
+ 
++#if ARCH_WASM && HAVE_SIMD128
++    if (av_get_cpu_flags() & AV_CPU_FLAG_SIMD128)
++        for (int i = 0; i < 4; i++)
++            ff_transpose_init_wasm(&s->vtables[i], s->pixsteps[i]);
++#endif
+ #if ARCH_X86 && HAVE_X86ASM
+     for (int i = 0; i < 4; i++) {
+         TransVtable *v = &s->vtables[i];
+--- /dev/null
++++ b/libavfilter/wasm/Makefile
+@@ -0,0 +1 @@
++SIMD128-OBJS-$(CONFIG_TRANSPOSE_FILTER) += wasm/vf_transpose.o
+--- /dev/null
++++ b/libavfilter/wasm/vf_transpose.c
+@@ -0,0 +1,66 @@
++/*
++ * WebAssembly SIMD transpose of 8x8 blocks, for planes of 8 and 16-bit samples.
++ */
++
++#include <wasm_simd128.h>
++
++#include "libavutil/attributes.h"
++#include "libavfilter/transpose.h"
++
++static void transpose_8x8_8_simd128(uint8_t *src, ptrdiff_t src_linesize,
++                                    uint8_t *dst, ptrdiff_t dst_linesize)
++{
++    v128_t r[4], a, b, c, d;
++
++    /* Rows n and n + 4 in one vector, then three rounds of interleaving. */
++    for (int i = 0; i < 4; i++)
++        r[i] = wasm_v128_load64_lane(src + (i + 4) * src_linesize,
++                                     wasm_v128_load64_zero(src + i * src_linesize), 1);
++#define LOW(x, y)  wasm_i8x16_shuffle(x, y, 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23)
++#define HIGH(x, y) wasm_i8x16_shuffle(x, y, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31)
++    a = LOW(r[0], r[1]);
++    b = LOW(r[2], r[3]);
++    c = HIGH(r[0], r[1]);
++    d = HIGH(r[2], r[3]);
++    r[0] = wasm_i16x8_shuffle(a, b, 0, 8, 1, 9, 2, 10, 3, 11);
++    r[1] = wasm_i16x8_shuffle(a, b, 4, 12, 5, 13, 6, 14, 7, 15);
++    r[2] = wasm_i16x8_shuffle(c, d, 0, 8, 1, 9, 2, 10, 3, 11);
++    r[3] = wasm_i16x8_shuffle(c, d, 4, 12, 5, 13, 6, 14, 7, 15);
++    for (int i = 0; i < 2; i++) {
++        a = wasm_i32x4_shuffle(r[i], r[i + 2], 0, 4, 1, 5);
++        b = wasm_i32x4_shuffle(r[i], r[i + 2], 2, 6, 3, 7);
++        wasm_v128_store64_lane(dst,                    a, 0);
++        wasm_v128_store64_lane(dst + dst_linesize,     a, 1);
++        wasm_v128_store64_lane(dst + 2 * dst_linesize, b, 0);
++        wasm_v128_store64_lane(dst + 3 * dst_linesize, b, 1);
++        dst += 4 * dst_linesize;
++    }
++}
++
++static void transpose_8x8_16_simd128(uint8_t *src, ptrdiff_t src_linesize,
++                                     uint8_t *dst, ptrdiff_t dst_linesize)
++{
++    v128_t r[8], t[8];
++
++    for (int i = 0; i < 8; i++)
++        r[i] = wasm_v128_load(src + i * src_linesize);
++    /* Each round interleaves row n with row n + 4. */
++    for (int round = 0; round < 3; round++) {
++        for (int i = 0; i < 4; i++) {
++            t[2 * i]     = wasm_i16x8_shuffle(r[i], r[i + 4], 0, 8, 1, 9, 2, 10, 3, 11);
++            t[2 * i + 1] = wasm_i16x8_shuffle(r[i], r[i + 4], 4, 12, 5, 13, 6, 14, 7, 15);
++        }
++        for (int i = 0; i < 8; i++)
++            r[i] = t[i];
++    }
++    for (int i = 0; i < 8; i++)
++        wasm_v128_store(dst + i * dst_linesize, r[i]);
++}
++
++av_cold void ff_transpose_init_wasm(TransVtable *v, int pixstep)
++{
++    if (pixstep == 1)
++        v->transpose_8x8 = transpose_8x8_8_simd128;
++    else if (pixstep == 2)
++        v->transpose_8x8 = transpose_8x8_16_simd128;
++}
