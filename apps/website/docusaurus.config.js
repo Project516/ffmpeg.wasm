@@ -104,6 +104,7 @@ const config = {
             label: "Docs",
           },
           { to: "/playground", label: "Playground", position: "left" },
+          { to: "/editor", label: "Editor", position: "left" },
           { to: "/blog", label: "Blog", position: "left" },
           {
             href: "https://github.com/Project516/ffmpeg.wasm",

@@ -72,6 +72,16 @@
   color: inherit;
 }
 
+.editorLink {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+}
+
+[data-theme="dark"] .editorLink a {
+  color: inherit;
+}
+
+.editorLink a,
 .forkNotice a {
   color: #fff;
   text-decoration: underline;

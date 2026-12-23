@@ -79,6 +79,8 @@ jobs:
       - name: Typecheck website
         working-directory: apps/website
         run: pnpm run typecheck
+      - name: Test the editor's FFmpeg arguments
+        run: node --test apps/website/src/components/Editor/args.test.mjs
       - name: Build website
         working-directory: apps/website
         run: pnpm build
