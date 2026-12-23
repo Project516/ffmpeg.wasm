@@ -105,7 +105,7 @@ export class FFmpeg {
               return;
             }
             delete this.#streams[id];
-            if (data) controller?.error(data);
+            if (data) controller?.error(new Error(data as string));
             else controller?.close();
             return;
           }

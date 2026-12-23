@@ -6,7 +6,7 @@ import type { FFMessageOutputStreamData, OK } from "./types.js";
 // FFmpeg writes 32 KB at a time.
 const CHUNK_SIZE = 64 * 1024;
 // A slow encoder takes long to fill a chunk, so a write after this long sends
-// what there is.
+// what there is. The first write is sent at once.
 const MAX_DELAY_MS = 200;
 // A pipe. FFmpeg does not try to seek in one, so a muxer that needs to seek
 // fails with a message instead of writing a broken file.
@@ -63,7 +63,7 @@ export const createOutputStream = (
     send(error ?? null);
   };
   outputs.set(streamId, (error) =>
-    end(error ?? `Error: FFmpeg did not finish writing ${path}`)
+    end(error ?? `FFmpeg did not finish writing ${path}`)
   );
 
   node.stream_ops = {

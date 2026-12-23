@@ -791,7 +791,7 @@ describe(genName("createOutputStream()"), function () {
     const stream = await ffmpeg.createOutputStream("/unused.mp4");
     const read = failure(collect(stream));
     await ffmpeg.exec(["-version"]);
-    expect(await read).to.include("did not finish writing /unused.mp4");
+    expect((await read).message).to.include("did not finish writing /unused.mp4");
   });
 
   it("frees the path when the stream is cancelled", async () => {
