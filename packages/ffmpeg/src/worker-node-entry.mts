@@ -21,6 +21,8 @@ import type {
   FFMessageDeleteDirData,
   FFMessageMountData,
   FFMessageUnmountData,
+  FFMessageOutputStreamData,
+  FFMessageCloseOutputStreamData,
   CallbackData,
   IsFirst,
   OK,
@@ -37,6 +39,7 @@ import {
   wasmLoadError,
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
+import { createOutputStream, failOutputStreams } from "./streams.js";
 
 if (!parentPort) {
   throw new Error(
@@ -170,6 +173,7 @@ const exec = ({
       await ffmpeg.exec(...args);
       return ffmpeg.ret;
     } finally {
+      failOutputStreams();
       ffmpeg.reset();
     }
   });
@@ -186,6 +190,7 @@ const ffprobe = ({
       await ffmpeg.ffprobe(...args);
       return ffmpeg.ret;
     } finally {
+      failOutputStreams();
       ffmpeg.reset();
     }
   });
@@ -329,6 +334,13 @@ const handleMessage = async ({ id, type, data }: FFMessage): Promise<void> => {
         break;
       case FFMessageType.UNMOUNT:
         result = unmount(data as FFMessageUnmountData);
+        break;
+      case FFMessageType.CREATE_OUTPUT_STREAM:
+        result = createOutputStream(ffmpeg, data as FFMessageOutputStreamData, (message, transfer) =>
+          parentPort!.postMessage(message, transfer));
+        break;
+      case FFMessageType.CLOSE_OUTPUT_STREAM:
+        result = failOutputStreams((data as FFMessageCloseOutputStreamData).streamId);
         break;
       default:
         throw ERROR_UNKNOWN_MESSAGE_TYPE;

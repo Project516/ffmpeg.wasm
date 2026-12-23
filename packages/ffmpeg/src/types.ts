@@ -149,6 +149,16 @@ export interface FFMessageUnmountData {
   mountPoint: FFFSPath;
 }
 
+export interface FFMessageOutputStreamData {
+  path: FFFSPath;
+  /** Id of the STREAM messages that carry the output. */
+  streamId: number;
+}
+
+export interface FFMessageCloseOutputStreamData {
+  streamId: number;
+}
+
 export type FFMessageData =
   | FFMessageLoadConfig
   | FFMessageExecData
@@ -164,7 +174,9 @@ export type FFMessageData =
   | FFMessageListDirData
   | FFMessageDeleteDirData
   | FFMessageMountData
-  | FFMessageUnmountData;
+  | FFMessageUnmountData
+  | FFMessageOutputStreamData
+  | FFMessageCloseOutputStreamData;
 
 export interface Message {
   type: FFMessageType;

@@ -61,6 +61,7 @@ export class FFmpeg {
   // Settle callbacks by message id.
   #resolves: Callbacks = {};
   #rejects: Callbacks = {};
+  #streams: Record<number, ReadableStreamDefaultController<Uint8Array>> = {};
 
   #logEventCallbacks: LogEventCallback[] = [];
   #progressEventCallbacks: ProgressEventCallback[] = [];
@@ -92,8 +93,22 @@ export class FFmpeg {
           case FFMessageType.CREATE_DIR:
           case FFMessageType.LIST_DIR:
           case FFMessageType.DELETE_DIR:
+          case FFMessageType.CREATE_OUTPUT_STREAM:
+          case FFMessageType.CLOSE_OUTPUT_STREAM:
             this.#resolves[id](data);
             break;
+          // A chunk, then null at the end or a string if the command failed.
+          case FFMessageType.STREAM: {
+            const controller = this.#streams[id];
+            if (data instanceof Uint8Array) {
+              controller?.enqueue(data);
+              return;
+            }
+            delete this.#streams[id];
+            if (data) controller?.error(new Error(data as string));
+            else controller?.close();
+            return;
+          }
           case FFMessageType.LOG:
             this.#logEventCallbacks.forEach((f) => f(data as LogEvent));
             break;
@@ -131,8 +146,16 @@ export class FFmpeg {
         for (const reject of Object.values(rejects)) {
           reject(error);
         }
+        this.#failStreams(error);
       };
     }
+  };
+
+  #failStreams = (error: Error): void => {
+    for (const controller of Object.values(this.#streams)) {
+      controller.error(error);
+    }
+    this.#streams = {};
   };
 
   #send = (
@@ -360,6 +383,68 @@ export class FFmpeg {
     this.#run(FFMessageType.FFPROBE, args, timeout, signal);
 
   /**
+   * Stream what the next command writes to `path`, while it runs. Call it
+   * before exec(), and consume the stream without waiting for exec() to end.
+   *
+   * @example
+   * ```ts
+   * const stream = await ffmpeg.createOutputStream("/out.mp4");
+   * const read = async () => {
+   *   for await (const chunk of stream) append(chunk);
+   * };
+   * const [code] = await Promise.all([
+   *   ffmpeg.exec(["-i", "in.mp4",
+   *     "-movflags", "frag_keyframe+empty_moov", "/out.mp4"]),
+   *   read(),
+   * ]);
+   * if (code !== 0) throw new Error("ffmpeg failed");
+   * ```
+   *
+   * @remarks
+   * The output cannot seek, so the format has to allow that. MP4 and MOV need
+   * the `-movflags` above.
+   *
+   * There is no backpressure: chunks queue in memory while the reader is slow.
+   *
+   * The stream closes when FFmpeg closes the file, which it also does after
+   * some failures, so check the exit code. It errors if the command ends
+   * without opening and closing `path`. Cancelling it drops the output and
+   * does not stop the command.
+   *
+   * `path` must not exist. It is removed when the stream ends.
+   *
+   * @category File System
+   */
+  public createOutputStream = async (
+    path: string
+  ): Promise<ReadableStream<Uint8Array>> => {
+    const streamId = getMessageID();
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        this.#streams[streamId] = controller;
+      },
+      cancel: () => {
+        delete this.#streams[streamId];
+        // Not awaited: the worker answers only after a running command ends.
+        this.#send({
+          type: FFMessageType.CLOSE_OUTPUT_STREAM,
+          data: { streamId },
+        }).catch(() => {});
+      },
+    });
+    try {
+      await this.#send({
+        type: FFMessageType.CREATE_OUTPUT_STREAM,
+        data: { path, streamId },
+      });
+    } catch (e) {
+      delete this.#streams[streamId];
+      throw e;
+    }
+    return stream;
+  };
+
+  /**
    * Terminate all ongoing API calls and terminate web worker.
    * `FFmpeg.load()` must be called again before calling any other APIs.
    *
@@ -374,6 +459,7 @@ export class FFmpeg {
       delete this.#rejects[id];
       delete this.#resolves[id];
     }
+    this.#failStreams(error);
 
     if (this.#worker) {
       this.#worker.terminate();

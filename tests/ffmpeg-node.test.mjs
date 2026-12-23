@@ -727,3 +727,107 @@ describe(genName("errors from the core"), function () {
     }
   });
 });
+
+describe(genName("createOutputStream()"), function () {
+  this.timeout(60000);
+
+  let ffmpeg;
+
+  before(async () => {
+    ffmpeg = new FFmpeg();
+    await load(ffmpeg);
+  });
+
+  after(() => {
+    ffmpeg.terminate();
+  });
+
+  const FRAGMENTED = ["-movflags", "frag_keyframe+empty_moov"];
+  const SOURCE = ["-f", "lavfi", "-i", "testsrc=d=20:s=320x240", "-c:v", "mpeg4"];
+
+  const collect = async (stream) => {
+    const chunks = [];
+    const reader = stream.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+    }
+    return new Uint8Array(await new Blob(chunks).arrayBuffer());
+  };
+
+  const failure = async (promise) => {
+    try {
+      await promise;
+    } catch (e) {
+      return e;
+    }
+    return undefined;
+  };
+
+  it("streams an output that decodes, and frees the path", async () => {
+    // Twice: the second run reuses the path.
+    for (let run = 0; run < 2; run++) {
+      const stream = await ffmpeg.createOutputStream("/out.mp4");
+      const done = ffmpeg.exec([...SOURCE, ...FRAGMENTED, "/out.mp4"]);
+      const data = await collect(stream);
+      expect(await done).to.equal(0);
+      const names = (await ffmpeg.listDir("/")).map(({ name }) => name);
+      expect(names).to.not.include("out.mp4");
+
+      await ffmpeg.writeFile("/joined.mp4", data);
+      const errors = [];
+      const onLog = ({ message }) => errors.push(message);
+      ffmpeg.on("log", onLog);
+      const ret = await ffmpeg.exec(["-v", "error", "-xerror", "-i", "/joined.mp4", "-f", "null", "-"]);
+      ffmpeg.off("log", onLog);
+      expect(ret).to.equal(0);
+      expect(errors.filter((m) => !m.startsWith("Aborted"))).to.deep.equal([]);
+      await ffmpeg.deleteFile("/joined.mp4");
+    }
+  });
+
+  it("errors the stream when the command does not write the path", async () => {
+    const stream = await ffmpeg.createOutputStream("/unused.mp4");
+    const read = failure(collect(stream));
+    await ffmpeg.exec(["-version"]);
+    const error = await read;
+    expect(error).to.be.an.instanceOf(Error);
+    expect(error.message).to.include("did not finish writing /unused.mp4");
+    const names = (await ffmpeg.listDir("/")).map(({ name }) => name);
+    expect(names).to.not.include("unused.mp4");
+  });
+
+  it("frees the path when the stream is cancelled", async () => {
+    await (await ffmpeg.createOutputStream("/cancel.mp4")).cancel();
+    const stream = await ffmpeg.createOutputStream("/cancel.mp4");
+    await stream.cancel();
+    const names = (await ffmpeg.listDir("/")).map(({ name }) => name);
+    expect(names).to.not.include("cancel.mp4");
+  });
+
+  it("does not replace an existing file", async () => {
+    await ffmpeg.writeFile("/taken", "x");
+    expect(await failure(ffmpeg.createOutputStream("/taken"))).to.include("EEXIST");
+    expect(await ffmpeg.readFile("/taken", "utf8")).to.equal("x");
+    await ffmpeg.deleteFile("/taken");
+  });
+
+  it("delivers output while the command runs, and errors on terminate()", async () => {
+    const stream = await ffmpeg.createOutputStream("/live.mp4");
+    const running = failure(
+      ffmpeg.exec(["-f", "lavfi", "-i", "testsrc=s=320x240", "-c:v", "mpeg4", ...FRAGMENTED, "/live.mp4"])
+    );
+    const reader = stream.getReader();
+    // The input never ends, so these arrive while the command runs.
+    for (let i = 0; i < 3; i++) {
+      expect((await reader.read()).value.length).to.be.greaterThan(0);
+    }
+    ffmpeg.terminate();
+    expect((await running).message).to.match(/terminate/);
+    const drain = async () => {
+      while (!(await reader.read()).done);
+    };
+    expect((await failure(drain())).message).to.match(/terminate/);
+  });
+});
