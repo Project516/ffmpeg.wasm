@@ -62,7 +62,7 @@ The second argument of `exec()` is a time limit in milliseconds:
 
 ```js
 const code = await ffmpeg.exec(['-i', 'input.webm', 'output.mp4'], 60000);
-// 1 means the command was stopped by the timeout. Other nonzero codes are errors.
+// 1 when the time limit stopped it. Some other failures also return 1.
 ```
 
 A stopped command can leave a partial output file. Delete it or ignore it.
@@ -90,4 +90,4 @@ share:
   core's file system.
 
 `ffprobe()` accepts `timeout` and `signal` too. They stop a running probe from
-the next release. In 0.21.0 they do not.
+0.22.0.

@@ -51,7 +51,7 @@ const code = await ffmpeg.exec([
 ```
 
 :::note
-`drawtext` is new in the next release. The 0.21.0 core does not have it.
+`drawtext` needs a core from 0.22.0 or later.
 :::
 
 ## Add a subtitle track instead

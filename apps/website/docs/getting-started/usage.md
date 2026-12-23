@@ -13,6 +13,8 @@ const ffmpeg = new FFmpeg();
 ffmpeg.on('log', ({ message }) => console.log(message));
 await ffmpeg.load();
 
+// The File a user picked, for example.
+const [file] = document.querySelector('input[type=file]').files;
 await ffmpeg.writeFile('input.webm', await fetchFile(file));
 const code = await ffmpeg.exec(['-i', 'input.webm', 'output.mp4']);
 if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
@@ -134,7 +136,8 @@ What to know:
   fails. You do not check an exit code.
 - A helper removes the files it created, also when FFmpeg fails.
 - Put other FFmpeg options in `args` for `transcode()`. Every helper accepts
-  `timeout` and `signal`, like `exec()`.
+  `timeout` and `signal`, like `exec()`. For `probe()` they stop the command from
+  0.22.0.
 - A `Uint8Array` input is copied, so yours stays intact.
 - A `file:` URL input needs a current Node.js.
 

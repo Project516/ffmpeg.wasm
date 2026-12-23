@@ -12,8 +12,8 @@ import { FFFSType } from '@project516/ffmpeg-wasm';
 await ffmpeg.createDir('/input');
 await ffmpeg.mount(FFFSType.WORKERFS, { files: [file] }, '/input');
 const code = await ffmpeg.exec(['-i', `/input/${file.name}`, 'output.mp4']);
-if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
 await ffmpeg.unmount('/input');
+if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
 ```
 
 ## Good to know
