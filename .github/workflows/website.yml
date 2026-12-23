@@ -27,8 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -44,7 +44,6 @@ jobs:
       # deploy until its first release.
       - name: Check that the cores are on npm
         id: cores
-        if: github.event_name == 'push'
         run: |
           version=$(jq -r .version packages/core/package.json)
           published=true
@@ -83,6 +82,18 @@ jobs:
       - name: Build website
         working-directory: apps/website
         run: pnpm build
+      - name: Install browsers
+        if: steps.cores.outputs.published == 'true'
+        run: |
+          scripts/ci-apt.sh node_modules/.bin/playwright install-deps
+          pnpm exec playwright install
+      - name: Test the website in browsers
+        if: steps.cores.outputs.published == 'true'
+        working-directory: apps/website
+        run: |
+          pnpm exec docusaurus serve --no-open --port 3000 &
+          curl -sS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://localhost:3000/ffmpeg.wasm/
+          node test/browser.mjs http://localhost:3000/ffmpeg.wasm/
       - name: Upload pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
