@@ -6,6 +6,7 @@ const BLOCK_SIZE = 1024 * 1024;
 // Kept per file, so seeking back and forth does not fetch again.
 const MAX_BLOCKS = 4;
 const FILE_MODE = 0o100444;
+const EINVAL = 28;
 const EIO = 29;
 
 const range = (block: number) =>
@@ -81,8 +82,12 @@ export const linkURL = async (
     getattr: (n) => ({ ...getattr(n), mode: FILE_MODE, size }),
   };
   node.stream_ops = {
-    llseek: (stream, offset, whence) =>
-      offset + (whence === 1 ? stream.position : whence === 2 ? size : 0),
+    llseek: (stream, offset, whence) => {
+      const position =
+        offset + (whence === 1 ? stream.position : whence === 2 ? size : 0);
+      if (position < 0) throw new core.FS.ErrnoError(EINVAL);
+      return position;
+    },
     read: (_stream, buffer, offset, length, position) => {
       const end = Math.min(length, size - position);
       let done = 0;
