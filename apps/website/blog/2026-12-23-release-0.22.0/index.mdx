@@ -1,0 +1,93 @@
+---
+slug: release-0.22.0
+title: "0.22.0 converts video twice as fast as @ffmpeg/core"
+authors: [project516]
+tags: [release, performance]
+---
+
+import SpeedChart from "@site/src/components/SpeedChart";
+import { cores } from "./benchmark";
+
+ffmpeg.wasm is FFmpeg compiled to WebAssembly, so a web page can convert a video
+without uploading it anywhere. The price is speed. Resizing a clip of a few
+seconds from 1080p to 720p takes 14 seconds with `@ffmpeg/core` 0.13.0, the
+original project's build. With version 0.22.0 of this fork, it takes just under 8.
+
+<!--truncate-->
+
+Most of the video conversions we timed came out about twice as fast. GIFs gain
+less, and MP3 encoding gains nothing on a single thread.
+
+<SpeedChart
+  caption="Seconds to run one command in Node.js. Shorter is better."
+  before="@ffmpeg/core 0.13.0"
+  after="0.22.0"
+  cores={cores}
+/>
+
+These are medians of three runs in Node.js, with the cores of both projects
+from npm on the same laptop. The video clips are two to five seconds long. Your
+own times will differ, and FFmpeg installed on your computer is still several
+times faster than either build.
+
+## Why it is faster
+
+A video codec spends most of its time in a few small loops that run over and over
+on blocks of pixels. When you install FFmpeg normally, those loops are
+hand-written assembly for your processor. That assembly can't be compiled to
+WebAssembly, so a WebAssembly build uses the plain C versions, and most of those
+handle one pixel at a time.
+
+WebAssembly does have SIMD instructions, which handle up to 16 pixels at once,
+and some codecs already had fast loops that could be translated to them. x264
+has a set for MIPS processors, and a small header file in this project turns
+those into WebAssembly. libvpx and x265 have sets for Arm, which the Emscripten
+compiler can translate by itself.
+
+The AV1 decoder and FFmpeg's HEVC decoder had almost nothing to translate, so
+this project has its own loops for them. The HEVC ones are new in 0.22.0, and
+they help with iPhone videos, which are HEVC by default. Resizing is faster in
+this release too. Going from 1080p to 720p, the resizing step alone takes a third
+of the time it took in 0.21.0.
+
+The new loops give exactly the same pixels as the C code they replace. We checked
+that with FFmpeg's own test tool, and by converting files both ways and comparing
+the results.
+
+## Also in this release
+
+There is now a [media editor](/editor) on this site. Drop in a video to trim it,
+crop it, convert it or shrink it to a size in MB. It runs in your browser, and
+the file never leaves your device.
+
+If you only work with audio, `@project516/ffmpeg-wasm-core-audio` is a new core
+that is about six times smaller to download than the full one.
+
+For large files, `createOutputStream()` hands you the output while FFmpeg is
+still writing it, so the whole file no longer has to fit in memory. In browsers,
+`linkURL()` opens a remote file and downloads only the parts FFmpeg reads.
+
+You can also encode HEVC video with a transparent background, and follow the logs
+and progress of a single command. The
+[changelog](https://github.com/Project516/ffmpeg.wasm/blob/master/CHANGELOG.md)
+has the rest, including 17 bug fixes.
+
+## Before you switch
+
+For most apps, switching from `@ffmpeg/ffmpeg` means changing the package names,
+and the [migration guide](/docs/migration) covers it. There are three differences
+to know about first:
+
+- This fork is licensed under the AGPL, and `@ffmpeg/ffmpeg` is MIT. If your
+  project can't use AGPL code, stay with the original. It is actively developed.
+- The download is 3 to 9 percent larger. The JSPI core is 8.2 MB, and theirs is
+  7.5 MB.
+- `@ffmpeg/ffmpeg` 0.13 can mount folders in Node.js and set a thread count in
+  `load()`. This fork can't do either yet.
+
+```sh
+pnpm add @project516/ffmpeg-wasm
+```
+
+To try it without installing anything, open the [editor](/editor) or run your own
+commands in the [Playground](/playground).
