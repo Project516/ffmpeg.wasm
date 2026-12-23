@@ -56,6 +56,22 @@ export interface FSStream {
 }
 
 /**
+ * A file system node, as Emscripten keeps it.
+ */
+export interface FSInode {
+  node_ops: { getattr: (node: FSInode) => Stat };
+  stream_ops: {
+    close?: (stream: FSStream) => void;
+    write?: (
+      stream: FSStream,
+      buffer: Int8Array,
+      offset: number,
+      length: number
+    ) => number;
+  };
+}
+
+/**
  * Functions to interact with Emscripten FS library.
  *
  * @see [Emscripten File System API](https://emscripten.org/docs/api_reference/Filesystem-API.html)
@@ -103,6 +119,8 @@ export interface FS {
     position?: number
   ) => number;
   close: (stream: FSStream) => void;
+  mkdev: (path: string, mode: number, dev: number) => FSInode;
+  lookupPath: (path: string) => { node: FSInode };
   /** Only on cores built with emsdk before 6.0.13. */
   filesystems?: FSFilesystems;
 }

@@ -20,6 +20,8 @@ import type {
   FFMessageDeleteDirData,
   FFMessageMountData,
   FFMessageUnmountData,
+  FFMessageOutputStreamData,
+  FFMessageCloseOutputStreamData,
   CallbackData,
   IsFirst,
   OK,
@@ -37,6 +39,11 @@ import {
   wasmLoadError,
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
+import {
+  closeOutputStream,
+  createOutputStream,
+  failOutputStreams,
+} from "./streams.js";
 
 // Set by importScripts() of the UMD core, or assigned from the ESM core's
 // default export.
@@ -172,6 +179,7 @@ const exec = ({
       await ffmpeg.exec(...args);
       return ffmpeg.ret;
     } finally {
+      failOutputStreams();
       ffmpeg.reset();
     }
   });
@@ -188,6 +196,7 @@ const ffprobe = ({
       await ffmpeg.ffprobe(...args);
       return ffmpeg.ret;
     } finally {
+      failOutputStreams();
       ffmpeg.reset();
     }
   });
@@ -334,6 +343,12 @@ self.onmessage = async ({
         break;
       case FFMessageType.UNMOUNT:
         data = unmount(_data as FFMessageUnmountData);
+        break;
+      case FFMessageType.CREATE_OUTPUT_STREAM:
+        data = createOutputStream(ffmpeg, _data as FFMessageOutputStreamData, (message, transfer) => self.postMessage(message, transfer));
+        break;
+      case FFMessageType.CLOSE_OUTPUT_STREAM:
+        data = closeOutputStream((_data as FFMessageCloseOutputStreamData).streamId);
         break;
       default:
         throw ERROR_UNKNOWN_MESSAGE_TYPE;

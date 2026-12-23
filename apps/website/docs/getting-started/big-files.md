@@ -22,7 +22,8 @@ if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
   The single-thread core starts at 48 MB and grows. The multithread core starts
   at 1 GB. A file copied in with `writeFile()` also needs room in the browser's
   memory, so large files fail well before 4 GB on low-memory devices.
-- **The output still lives in memory.** `WORKERFS` only helps with the input.
+- **`WORKERFS` only helps with the input.** The output is held in memory unless
+  you [stream it](#stream-the-output).
 - **Mounting is not always faster.** Mount when the command reads part of the
   file, such as a probe or a short clip. When it reads the whole file,
   `writeFile()` is faster, and mounting saves memory.
@@ -75,3 +76,30 @@ This does not stream into FFmpeg. The file is still stored in memory, and
   `writeFile()`, it empties `data` unless you pass `{ transfer: false }` as the
   last argument.
 - `close(fd)` releases the descriptor. Using it afterwards rejects.
+
+## Stream the output {#stream-the-output}
+
+Read a file while FFmpeg is still writing it, for example to save it to disk or
+upload it. The whole output is never in memory at once.
+
+```js
+const stream = await ffmpeg.createOutputStream('/out.mp4');
+const running = ffmpeg.exec(['-i', 'input.webm', '-movflags', 'frag_keyframe+empty_moov', '/out.mp4']);
+
+const reader = stream.getReader();
+for (;;) {
+  const { done, value } = await reader.read();
+  if (done) break;
+  await save(value); // a Uint8Array
+}
+const code = await running;
+if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
+```
+
+- Call it before `exec()`, and do not wait for `exec()` before you read.
+- It covers the next command only, and the path must not exist yet.
+- FFmpeg cannot go back and change what it already wrote. MP4 and MOV need the
+  `-movflags` above. WebM, MKV, MP3 and MPEG-TS work as they are. WAV does not
+  stream well, because its header holds the length.
+- FFmpeg does not wait for a slow reader. Unread chunks pile up in memory.
+- The stream can end normally after a failed command, so check the exit code.
