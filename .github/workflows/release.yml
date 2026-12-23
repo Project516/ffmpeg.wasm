@@ -84,6 +84,19 @@ jobs:
     permissions:
       actions: write
     steps:
+      # npm can take minutes to serve a new version. website.yml skips its
+      # browser tests while the cores are missing.
+      - name: Wait until npm serves the cores
+        run: |
+          for p in core core-mt core-jspi; do
+            url="https://registry.npmjs.org/@project516/ffmpeg-wasm-$p/${GITHUB_REF_NAME#v}"
+            for _ in {1..60}; do
+              curl -fsS -o /dev/null "$url" && continue 2
+              sleep 15
+            done
+            echo "::error::npm does not serve $url. Run website.yml by hand once it does."
+            exit 1
+          done
       - name: Deploy the website
         env:
           GH_TOKEN: ${{ github.token }}
