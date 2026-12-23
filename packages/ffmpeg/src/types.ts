@@ -159,6 +159,11 @@ export interface FFMessageCloseOutputStreamData {
   streamId: number;
 }
 
+export interface FFMessageLinkURLData {
+  path: FFFSPath;
+  url: string;
+}
+
 export type FFMessageData =
   | FFMessageLoadConfig
   | FFMessageExecData
@@ -176,7 +181,8 @@ export type FFMessageData =
   | FFMessageMountData
   | FFMessageUnmountData
   | FFMessageOutputStreamData
-  | FFMessageCloseOutputStreamData;
+  | FFMessageCloseOutputStreamData
+  | FFMessageLinkURLData;
 
 export interface Message {
   type: FFMessageType;

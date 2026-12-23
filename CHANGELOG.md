@@ -7,6 +7,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `ffmpeg.linkURL()` adds a remote file as an input that downloads only the parts FFmpeg reads. Browsers only.
 - `ffmpeg.createOutputStream()` returns a `ReadableStream` of a file while FFmpeg writes it, so the output does not have to fit in memory first.
 - `@project516/ffmpeg-wasm-core-audio` is a single-thread core for audio only, built with the `audio` preset. Its download is about 6 times smaller than `@project516/ffmpeg-wasm-core`.
 - The `audio` preset reads WMA, APE, WavPack, TTA, MLP, TrueHD, AC-3, E-AC-3, AIFF and MPEG-TS, and reads and writes raw 16-bit PCM.

@@ -22,6 +22,7 @@ import type {
   FFMessageUnmountData,
   FFMessageOutputStreamData,
   FFMessageCloseOutputStreamData,
+  FFMessageLinkURLData,
   CallbackData,
   IsFirst,
   OK,
@@ -40,6 +41,7 @@ import {
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
 import { createOutputStream, failOutputStreams } from "./streams.js";
+import { linkURL } from "./remote.js";
 
 // Set by importScripts() of the UMD core, or assigned from the ESM core's
 // default export.
@@ -345,6 +347,9 @@ self.onmessage = async ({
         break;
       case FFMessageType.CLOSE_OUTPUT_STREAM:
         data = failOutputStreams((_data as FFMessageCloseOutputStreamData).streamId);
+        break;
+      case FFMessageType.LINK_URL:
+        data = await linkURL(ffmpeg, _data as FFMessageLinkURLData);
         break;
       default:
         throw ERROR_UNKNOWN_MESSAGE_TYPE;

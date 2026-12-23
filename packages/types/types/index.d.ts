@@ -68,6 +68,14 @@ export interface FSInode {
       offset: number,
       length: number
     ) => number;
+    read?: (
+      stream: FSStream,
+      buffer: Int8Array,
+      offset: number,
+      length: number,
+      position: number
+    ) => number;
+    llseek?: (stream: FSStream, offset: number, whence: number) => number;
   };
 }
 
@@ -121,6 +129,7 @@ export interface FS {
   close: (stream: FSStream) => void;
   mkdev: (path: string, mode: number, dev: number) => FSInode;
   lookupPath: (path: string) => { node: FSInode };
+  ErrnoError: new (errno: number) => Error;
   /** Only on cores built with emsdk before 6.0.13. */
   filesystems?: FSFilesystems;
 }

@@ -639,3 +639,67 @@ describe(genName("createOutputStream()"), function () {
     expect((await failure(drain())).message).to.match(/terminate/);
   });
 });
+
+describe(genName("linkURL()"), function () {
+  // The core's own wasm is a large file the test server already has.
+  const LARGE = CORE_URL.replace(/\.js$/, ".wasm");
+  const BLOCK = 1024 * 1024;
+  let ffmpeg;
+
+  before(async () => {
+    ffmpeg = await createFFmpeg();
+  });
+
+  after(() => {
+    ffmpeg.terminate();
+  });
+
+  const failure = async (promise) => {
+    try {
+      await promise;
+    } catch (e) {
+      return String(e);
+    }
+    return undefined;
+  };
+
+  it("reads the same bytes as a download, in any order", async () => {
+    const whole = new Uint8Array(await (await fetch(LARGE)).arrayBuffer());
+    await ffmpeg.linkURL("/large", LARGE);
+    const fd = await ffmpeg.open("/large", "r");
+    // Across block boundaries, more blocks than are kept, back again, and
+    // past the end.
+    const positions = [0, BLOCK - 2, 5 * BLOCK - 3, 2 * BLOCK, 7 * BLOCK, 3 * BLOCK, 11 * BLOCK, 0, whole.length - 3];
+    for (const position of positions) {
+      expect(await ffmpeg.read(fd, 16, position)).to.deep.equal(
+        whole.slice(position, position + 16)
+      );
+    }
+    const long = await ffmpeg.read(fd, 2 * BLOCK + 9, BLOCK - 5);
+    expect(long.length).to.equal(2 * BLOCK + 9);
+    expect(long.every((byte, i) => byte === whole[BLOCK - 5 + i])).to.be.true;
+    await ffmpeg.close(fd);
+    await ffmpeg.deleteFile("/large");
+  });
+
+  it("is an ffmpeg input, with a URL relative to the page", async () => {
+    await ffmpeg.linkURL("/linked.mp3", "fixtures/audio.mp3");
+    expect(await ffmpeg.exec(["-xerror", "-i", "/linked.mp3", "-f", "null", "-"])).to.equal(0);
+    await ffmpeg.deleteFile("/linked.mp3");
+  });
+
+  it("is read-only", async () => {
+    await ffmpeg.linkURL("/readonly", LARGE);
+    expect(await failure(ffmpeg.open("/readonly", "w"))).to.include("EACCES");
+    await ffmpeg.deleteFile("/readonly");
+  });
+
+  it("rejects a server without range support, and a missing file", async () => {
+    expect(await failure(ffmpeg.linkURL("/a", "data:text/plain,hello"))).to.include(
+      "does not support range requests"
+    );
+    expect(await failure(ffmpeg.linkURL("/b", "fixtures/missing.mp4"))).to.include("answered 404");
+    const names = (await ffmpeg.listDir("/")).map(({ name }) => name);
+    expect(names).to.not.include.members(["a", "b"]);
+  });
+});

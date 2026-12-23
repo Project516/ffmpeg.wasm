@@ -95,6 +95,7 @@ export class FFmpeg {
           case FFMessageType.DELETE_DIR:
           case FFMessageType.CREATE_OUTPUT_STREAM:
           case FFMessageType.CLOSE_OUTPUT_STREAM:
+          case FFMessageType.LINK_URL:
             this.#resolves[id](data);
             break;
           // A chunk, then null at the end or a string if the command failed.
@@ -443,6 +444,43 @@ export class FFmpeg {
     }
     return stream;
   };
+
+  /**
+   * Add a read-only file that fetches the bytes of `url` as FFmpeg reads
+   * them, so a command that needs part of a file downloads only that part.
+   *
+   * @example
+   * ```ts
+   * await ffmpeg.linkURL("/in.mp4", "https://example.com/video.mp4");
+   * await ffmpeg.exec(["-ss", "60", "-i", "/in.mp4", "-frames:v", "1", "a.jpg"]);
+   * await ffmpeg.deleteFile("/in.mp4");
+   * ```
+   *
+   * @remarks
+   * Browsers only. The server has to answer `Range` requests, and a
+   * cross-origin one also has to send
+   * `Access-Control-Expose-Headers: Content-Range`.
+   *
+   * A request that fails during a command is a read error to FFmpeg, which
+   * can still exit with `0` and a shorter output. Pass `-xerror` to make it
+   * fail.
+   *
+   * @category File System
+   */
+  public linkURL = async (
+    path: string,
+    url: string | URL,
+    { signal }: FFMessageOptions = {}
+  ): Promise<OK> =>
+    this.#send(
+      {
+        type: FFMessageType.LINK_URL,
+        // Relative to the page, not to the worker script.
+        data: { path, url: new URL(url, globalThis.location?.href).href },
+      },
+      undefined,
+      signal
+    ) as Promise<OK>;
 
   /**
    * Terminate all ongoing API calls and terminate web worker.

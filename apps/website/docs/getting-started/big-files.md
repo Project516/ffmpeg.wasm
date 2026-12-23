@@ -27,7 +27,8 @@ if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
 - **Mounting is not always faster.** Mount when the command reads part of the
   file, such as a probe or a short clip. When it reads the whole file,
   `writeFile()` is faster, and mounting saves memory.
-- **`WORKERFS` is for browsers.** It reads `File` and `Blob` objects.
+- **`WORKERFS` is for browsers.** It reads `File` and `Blob` objects. For a web
+  address, see [read part of a remote file](#read-a-remote-file).
 
 ## Use WORKERFS {#use-workerfs}
 
@@ -79,6 +80,8 @@ This does not stream into FFmpeg. The file is still stored in memory, and
 
 ## Stream the output {#stream-the-output}
 
+`createOutputStream()` is available from 0.22.0.
+
 Read a file while FFmpeg is still writing it, for example to save it to disk or
 upload it. Memory use stays low as long as you read as fast as FFmpeg writes.
 
@@ -108,3 +111,26 @@ if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
   stream well, because its header holds the length.
 - FFmpeg does not wait for a slow reader. Unread chunks pile up in memory.
 - The stream can end normally after a failed command, so check the exit code.
+
+## Read part of a remote file {#read-a-remote-file}
+
+`linkURL()` is available from 0.22.0.
+
+Take a frame or a short clip from a long video on a server, without downloading
+all of it:
+
+```js
+await ffmpeg.linkURL('/in.mp4', 'https://example.com/video.mp4');
+const code = await ffmpeg.exec(['-ss', '60', '-i', '/in.mp4', '-frames:v', '1', 'frame.jpg']);
+if (code !== 0) throw new Error(`FFmpeg failed with exit code ${code}`);
+await ffmpeg.deleteFile('/in.mp4');
+```
+
+- It works in browsers only.
+- The server must support `Range` requests. A server on another origin must also
+  allow yours with CORS and send
+  `Access-Control-Expose-Headers: Content-Range`. `linkURL()` rejects when
+  something is missing.
+- When the command reads the whole file, download it first. That is faster.
+- If a request fails while a command runs, FFmpeg can treat it as the end of the
+  file and still return `0`. Add `-xerror` to make it fail.

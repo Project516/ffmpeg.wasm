@@ -36,17 +36,31 @@ export const serve = (port, { isolated = true } = {}) => {
       res.writeHead(403, HEADERS).end();
       return;
     }
+    let size;
     try {
       if ((await stat(file)).isDirectory()) file = join(file, "index.html");
-      await stat(file);
+      ({ size } = await stat(file));
     } catch {
       res.writeHead(404, HEADERS).end();
       return;
     }
-    res.writeHead(200, {
+    const headers = {
       ...HEADERS,
       "Content-Type": MIME[extname(file)] ?? "application/octet-stream",
-    });
+    };
+    // Only the form linkURL() sends.
+    const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? "");
+    const start = Number(range?.[1]);
+    if (start < size) {
+      const end = Math.min(Number(range[2]), size - 1);
+      res.writeHead(206, {
+        ...headers,
+        "Content-Range": `bytes ${start}-${end}/${size}`,
+      });
+      createReadStream(file, { start, end }).pipe(res);
+      return;
+    }
+    res.writeHead(200, headers);
     createReadStream(file).pipe(res);
   }).listen(port);
 };
