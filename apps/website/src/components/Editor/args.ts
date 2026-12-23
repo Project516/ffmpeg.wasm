@@ -96,6 +96,23 @@ const isTrimmed = (media: Media, { start, end }: Settings): boolean =>
 const MIN_VIDEO_BITRATE = 80_000;
 const MIN_AUDIO_BITRATE = 32_000;
 
+/** Which streams can be copied: nothing changes them and the format holds them. */
+const copyable = (media: Media, settings: Settings) => {
+  const { format, crop, resolution, limit } = settings;
+  const { video, audio } = media;
+  // A limit needs an encode unless the whole input already fits.
+  if (limit && (isTrimmed(media, settings) || media.bytes > limit * 1e6)) {
+    return { video: false, audio: false };
+  }
+  // Filters need decoded frames. An odd-sized input is copied uncropped.
+  const size = video && frameSize(video.width, video.height, crop, resolution);
+  const changesPicture = crop !== "off" || (size && size.width < size.cropWidth);
+  return {
+    video: !!video && !changesPicture && !!COPY_VIDEO[format]?.includes(video.codec),
+    audio: !!audio && !!COPY_AUDIO[format]?.includes(audio.codec),
+  };
+};
+
 interface Budget {
   video?: number;
   audio?: number;
@@ -107,10 +124,15 @@ interface Budget {
  */
 export const budget = (
   media: Media,
-  settings: Settings
+  settings: Settings,
+  allowCopy = true
 ): Budget | { problem: string } => {
   const { format, limit } = settings;
   if (!limit || format === "gif") return {};
+  const copy = copyable(media, settings);
+  const needsVideo = !!media.video && !isAudioFormat(format);
+  const needsAudio = !!media.audio && (isAudioFormat(format) || settings.audio === "keep");
+  if (allowCopy && (copy.video || !needsVideo) && (copy.audio || !needsAudio)) return {};
   const length = lengthOf(media, settings);
   if (!length) {
     return { problem: "This file does not say how long it is, so a size limit cannot be set." };
@@ -187,13 +209,13 @@ export const buildPlan = (
   output: string,
   allowCopy = true
 ): Plan => {
-  const { format, crop, resolution, limit } = settings;
+  const { format, crop, resolution } = settings;
   const length = lengthOf(media, settings);
   const trim = isTrimmed(media, settings);
   const before = trim ? ["-ss", settings.start.toFixed(3)] : [];
   const after = trim ? ["-t", length.toFixed(3)] : [];
   const source = [...before, "-i", input];
-  const rates = budget(media, settings);
+  const rates = budget(media, settings, allowCopy);
   if ("problem" in rates) throw new Error(rates.problem);
   const video = isAudioFormat(format) ? undefined : media.video;
   const audio =
@@ -230,14 +252,9 @@ export const buildPlan = (
     };
   }
 
-  // A limit needs an encode unless the whole input already fits.
-  const fits = !limit || (!trim && media.bytes <= limit * 1e6);
-  const canCopy = allowCopy && fits;
-  // Filters need decoded frames. An odd-sized input is copied uncropped.
-  const changesPicture = crop !== "off" || (size && size.width < size.cropWidth);
-  const copyVideo =
-    canCopy && !!video && !changesPicture && !!COPY_VIDEO[format]?.includes(video.codec);
-  const copyAudio = canCopy && !!audio && !!COPY_AUDIO[format]?.includes(audio.codec);
+  const can = copyable(media, settings);
+  const copyVideo = allowCopy && !!video && can.video;
+  const copyAudio = allowCopy && !!audio && can.audio;
 
   const args = [...source, ...after];
   if (video) {

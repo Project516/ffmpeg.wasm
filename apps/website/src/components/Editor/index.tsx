@@ -604,6 +604,9 @@ export default function Editor(): React.JSX.Element {
             </div>
           )}
 
+          <p className={styles.hidden} role="status">
+            {result && `Export finished. ${result.label} is ready to download.`}
+          </p>
           {result && (
             <div className={styles.result} ref={resultRef} role="region" aria-label="Export result">
               <dl>

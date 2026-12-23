@@ -1,3 +1,4 @@
+// Node.js 22.18 or newer, which loads TypeScript:
 // node --test apps/website/src/components/Editor/args.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -36,4 +37,12 @@ test("a size limit sets a ceiling, or says why it cannot", () => {
   const { video, audio } = budget(media, { ...settings, limit: 2 });
   assert.ok((video + audio) * 11 <= 2e6 * 8);
   assert.match(budget(media, { ...settings, limit: 0.05 }).problem, /at least/);
+});
+
+test("a file that already fits a size limit is copied", () => {
+  const small = { ...media, duration: 60, bytes: 3e5 };
+  const change = { end: 60, limit: 0.5 };
+  assert.equal(plan(change, small).copy, "all");
+  assert.throws(() => plan(change, small).fallback(), /at least/);
+  assert.match(budget(small, { ...settings, ...change, crop: "1:1" }).problem, /at least/);
 });
