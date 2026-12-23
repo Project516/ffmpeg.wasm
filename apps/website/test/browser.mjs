@@ -46,10 +46,10 @@ const editor = async (page) => {
     if (!start.includes(signature)) throw new Error(`the ${label} export is not ${label}`);
   };
   await exportAs("WebM", "webm");
-  await page.getByText("MP4", { exact: true }).click();
-  await page.getByText("16:9", { exact: true }).click();
+  await page.getByRole("radio", { name: "MP4", exact: true }).check();
+  await page.getByRole("radio", { name: "16:9", exact: true }).check();
   await exportAs("MP4", "ftyp");
-  await page.getByText("GIF", { exact: true }).click();
+  await page.getByRole("radio", { name: "GIF", exact: true }).check();
   await exportAs("GIF", "GIF89a");
 };
 
