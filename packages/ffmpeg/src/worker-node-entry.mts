@@ -33,6 +33,7 @@ import {
   ERROR_UNKNOWN_MESSAGE_TYPE,
   ERROR_NOT_LOADED,
   ERROR_POOL_SIZE,
+  errorText,
   wasmLoadError,
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
@@ -334,7 +335,7 @@ const handleMessage = async ({ id, type, data }: FFMessage): Promise<void> => {
     parentPort!.postMessage({
       id,
       type: FFMessageType.ERROR,
-      data: (e as Error).toString(),
+      data: errorText(e),
     });
     return;
   }

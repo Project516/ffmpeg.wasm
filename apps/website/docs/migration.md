@@ -7,12 +7,14 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Paper from '@mui/material/Paper';
 
-# Migrating from @ffmpeg/* 0.12 to @project516/ffmpeg-wasm* 0.13
+# Migrating from @ffmpeg/* to @project516/ffmpeg-wasm*
 
 This fork publishes under the `@project516` npm scope as `ffmpeg-wasm*`
 packages starting with 0.13.1, since it cannot publish to the upstream
-`@ffmpeg` scope. The API is unchanged. Only
-package names and a couple of build-time details change.
+`@ffmpeg` scope. Coming from `@ffmpeg/ffmpeg` 0.12, only package names and a
+couple of build-time details change. `@ffmpeg/ffmpeg` 0.13 added NODEFS mounts,
+`load({ threads })` and rejections with `Error` objects, which this fork does
+not have. Its rejections from the worker are strings.
 
 1. Swap the packages:
 

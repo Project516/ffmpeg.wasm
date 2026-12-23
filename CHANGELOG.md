@@ -3,6 +3,16 @@
 All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- `fetchFile()`, `toBlobURL()` and `downloadWithProgress()` reject on an HTTP error status instead of returning the error page.
+- A call with a signal that is already aborted rejects without running.
+- `writeFile()` and `write()` no longer empty the rest of a buffer when given a view of part of it, and accept a small Node.js `Buffer`. The helpers accept one too.
+- File system errors name the cause, such as `ENOENT: no such file or directory`, instead of `[object Object]`.
+- The examples write FFmpeg logs with `textContent`. `innerHTML` let a media file's metadata inject HTML into the page.
+
 ## 0.21.0
 
 ### Added

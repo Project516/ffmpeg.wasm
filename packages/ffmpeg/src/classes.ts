@@ -17,7 +17,7 @@ import {
   FFFSMountOptions,
   FFFSPath,
 } from "./types.js";
-import { getMessageID } from "./utils.js";
+import { getMessageID, ownBuffer } from "./utils.js";
 import {
   ERROR_TERMINATED,
   ERROR_NOT_LOADED,
@@ -146,11 +146,15 @@ export class FFmpeg {
 
     return new Promise((resolve, reject) => {
       const id = getMessageID();
-      this.#worker?.postMessage({ id, type, data }, trans);
-
       const onAbort = () => {
         reject(new DOMException(`Message # ${id} was aborted`, "AbortError"));
       };
+      if (signal?.aborted) {
+        onAbort();
+        return;
+      }
+      this.#worker?.postMessage({ id, type, data }, trans);
+
       // Drop the abort listener on settle so a long-lived signal does not keep it.
       this.#resolves[id] = (data) => {
         signal?.removeEventListener("abort", onAbort);
@@ -388,7 +392,8 @@ export class FFmpeg {
    *
    * @remarks
    * A `Uint8Array` is transferred to the worker without a copy, which leaves
-   * it empty in the caller. Pass `{ transfer: false }` to copy it instead.
+   * it empty in the caller. Pass `{ transfer: false }` to copy it instead. A
+   * view of part of a buffer is always copied.
    *
    * @category File System
    */
@@ -399,6 +404,7 @@ export class FFmpeg {
   ): Promise<OK> => {
     const trans: Transferable[] = [];
     if (transfer && data instanceof Uint8Array) {
+      data = ownBuffer(data);
       trans.push(data.buffer);
     }
     return this.#send(
@@ -478,12 +484,14 @@ export class FFmpeg {
     data: Uint8Array,
     position?: number,
     { signal, transfer = true }: FFMessageOptions & { transfer?: boolean } = {}
-  ): Promise<number> =>
-    this.#send(
+  ): Promise<number> => {
+    if (transfer) data = ownBuffer(data);
+    return this.#send(
       { type: FFMessageType.WRITE, data: { fd, data, position } },
       transfer ? [data.buffer] : [],
       signal
     ) as Promise<number>;
+  };
 
   /**
    * Close a file opened with open(). The descriptor is invalid afterwards.

@@ -12,6 +12,7 @@ import {
   writeFile as writeFileFs,
   rm,
 } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -80,6 +81,24 @@ describe(genName("fetchFile() Blob"), function () {
     expect(globalThis.FileReader).to.be.undefined;
     const data = await fetchFile(new Blob([new Uint8Array([1, 2, 3])]));
     expect(Array.from(data)).to.deep.equal([1, 2, 3]);
+  });
+});
+
+describe(genName("fetchFile() HTTP errors"), function () {
+  it("rejects instead of returning the error page", async () => {
+    const server = createServer((_, res) => res.writeHead(404).end("not found"));
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      let message;
+      try {
+        await fetchFile(`http://127.0.0.1:${server.address().port}/video.mp4`);
+      } catch (e) {
+        message = e.message;
+      }
+      expect(message).to.include("HTTP 404");
+    } finally {
+      server.close();
+    }
   });
 });
 
@@ -276,6 +295,30 @@ describe(genName("FFmpeg"), function () {
     shared.fill(9);
     expect(Array.from(await ffmpeg.readFile("/shared.bin"))).to.deep.equal([1, 1, 1]);
     await ffmpeg.deleteFile("/shared.bin");
+  });
+
+  it("writeFile() and write() keep the rest of a partly used buffer", async () => {
+    const whole = Uint8Array.from([1, 2, 3, 4]);
+    await ffmpeg.writeFile("/part.bin", whole.subarray(1, 3));
+    const fd = await ffmpeg.open("/part.bin", "a");
+    await ffmpeg.write(fd, whole.subarray(3));
+    await ffmpeg.close(fd);
+    expect(Array.from(whole)).to.deep.equal([1, 2, 3, 4]);
+    expect(Array.from(await ffmpeg.readFile("/part.bin"))).to.deep.equal([2, 3, 4]);
+    // A small Buffer is a view of Node's shared pool, which cannot be moved.
+    await ffmpeg.writeFile("/part.bin", Buffer.from("pooled"));
+    expect(await ffmpeg.readFile("/part.bin", "utf8")).to.equal("pooled");
+    await ffmpeg.deleteFile("/part.bin");
+  });
+
+  it("names the file system error", async () => {
+    let error;
+    try {
+      await ffmpeg.readFile("/missing.bin");
+    } catch (e) {
+      error = e;
+    }
+    expect(String(error)).to.include("ENOENT");
   });
 
   it("appends to a file from writeFile()", async () => {
@@ -531,6 +574,28 @@ describe(genName("abort signal"), function () {
       expect(
         await abortName((signal) => ffmpeg.listDir("/", { signal }))
       ).to.equal("AbortError");
+    } finally {
+      ffmpeg.terminate();
+    }
+  });
+});
+
+describe(genName("already aborted signal"), function () {
+  this.timeout(60000);
+
+  it("does not run the call", async () => {
+    const ffmpeg = new FFmpeg();
+    await load(ffmpeg);
+    try {
+      let error;
+      try {
+        await ffmpeg.writeFile("/aborted.txt", "x", { signal: AbortSignal.abort() });
+      } catch (e) {
+        error = e;
+      }
+      expect(error.name).to.equal("AbortError");
+      const names = (await ffmpeg.listDir("/")).map(({ name }) => name);
+      expect(names).to.not.include("aborted.txt");
     } finally {
       ffmpeg.terminate();
     }

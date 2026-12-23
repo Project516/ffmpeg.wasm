@@ -15,7 +15,7 @@ export default function Home() {
     setIsLoading(true);
     const ffmpeg = ffmpegRef.current;
     ffmpeg.on("log", ({ message }) => {
-      if (messageRef.current) messageRef.current.innerHTML = message;
+      if (messageRef.current) messageRef.current.textContent = message;
     });
     await ffmpeg.load();
     setLoaded(true);

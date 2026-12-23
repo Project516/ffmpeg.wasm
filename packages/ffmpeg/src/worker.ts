@@ -33,6 +33,7 @@ import {
   ERROR_NOT_LOADED,
   ERROR_IMPORT_FAILURE,
   ERROR_POOL_SIZE,
+  errorText,
   wasmLoadError,
 } from "./errors.js";
 import { supportsJSPI } from "./utils.js";
@@ -339,7 +340,7 @@ self.onmessage = async ({
     self.postMessage({
       id,
       type: FFMessageType.ERROR,
-      data: (e as Error).toString(),
+      data: errorText(e),
     });
     return;
   }
