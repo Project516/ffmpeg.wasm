@@ -29,8 +29,8 @@ export const linkURL = async (
       );
     }
   );
-  const contentRange = response.headers.get("Content-Range");
-  const size = Number(contentRange?.split("/")[1]);
+  const contentRange = response.headers.get("Content-Range") ?? "";
+  const size = Number(/^bytes 0-\d+\/(\d+)$/.exec(contentRange)?.[1]);
   if (response.status !== 206 || !Number.isSafeInteger(size)) {
     await response.body?.cancel();
     throw new Error(
@@ -42,8 +42,15 @@ export const linkURL = async (
     );
   }
 
+  const first = new Uint8Array(await response.arrayBuffer());
+  if (first.length !== Math.min(BLOCK_SIZE, size)) {
+    throw new Error(
+      `linkURL(): ${url} sent ${first.length} bytes for ${range(0)} of ${size}`
+    );
+  }
+
   // Least recently used first.
-  const blocks = new Map([[0, new Uint8Array(await response.arrayBuffer())]]);
+  const blocks = new Map([[0, first]]);
   const getBlock = (index: number): Uint8Array => {
     let block = blocks.get(index);
     if (block) {
