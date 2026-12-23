@@ -24,7 +24,9 @@ function HomepageHeader() {
             </Link>
             , originally
             created by Jerome Wu. It encodes H.264 and VP9 about twice as fast
-            as @ffmpeg/core 0.13.0 in Node.js.
+            as @ffmpeg/core 0.13.0 in Node.js, and has helpers to convert
+            files, read their details and extract frames without FFmpeg
+            commands.
           </p>
           <div className={styles.buttons}>
             <Link
@@ -40,6 +42,9 @@ function HomepageHeader() {
               Get started
             </Link>
           </div>
+          <p className={styles.editorLink}>
+            Or <Link to="/editor">edit your own video</Link> in the browser.
+          </p>
         </div>
         <HeroDemo />
       </div>
