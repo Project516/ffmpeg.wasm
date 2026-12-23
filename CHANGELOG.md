@@ -7,6 +7,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `libx265` encodes transparent HEVC video, with `-pix_fmt yuva420p` or `yuva420p10le`.
 - `ffmpeg.linkURL()` adds a remote file as an input that downloads only the parts FFmpeg reads. Browsers only.
 - `ffmpeg.createOutputStream()` returns a `ReadableStream` of a file while FFmpeg writes it, so the output does not have to fit in memory first.
 - `@project516/ffmpeg-wasm-core-audio` is a single-thread core for audio only, built with the `audio` preset. Its download is about 6 times smaller than `@project516/ffmpeg-wasm-core`.
@@ -23,6 +24,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Node.js no longer warns that the module type of `ffmpeg-core.js` is not specified, once for every thread.
 - Encoding 4:4:4 video with `libtheora` crashed the core.
 - `ffprobe()` stops at its timeout, and when its signal aborts if `SharedArrayBuffer` is available, as `exec()` does. Without it, an abort only rejects the promise.
 - When a thread of the multithread core crashes, the call rejects with a `RuntimeError` and the instance is unloaded. It rejected with a `TypeError` and stayed loaded.

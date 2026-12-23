@@ -165,6 +165,24 @@ describe(genName("encoders and filters from libraries"), () => {
     });
   }
 
+  it("should keep the transparency of HEVC", () => {
+    // Opaque on the left, transparent on the right.
+    expect(
+      core.exec(
+        "-f", "lavfi", "-i", "color=red:s=64x64:r=5:d=1,format=yuva420p,geq=lum='lum(X,Y)':a='255*lt(X,32)'",
+        "-c:v", "libx265", "-pix_fmt", "yuva420p", "alpha.mp4"
+      )
+    ).to.equal(0);
+    expect(
+      core.exec("-i", "alpha.mp4", "-vf", "alphaextract", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "alpha.gray")
+    ).to.equal(0);
+    const row = core.FS.readFile("alpha.gray").subarray(32 * 64, 33 * 64);
+    expect(row[8]).to.be.greaterThan(240);
+    expect(row[56]).to.be.lessThan(16);
+    core.FS.unlink("alpha.mp4");
+    core.FS.unlink("alpha.gray");
+  });
+
   it("should draw text", () => {
     core.FS.writeFile("box.ttf", b64ToUint8Array(BOX_TTF));
     const draw = (text) => {
