@@ -403,7 +403,7 @@ const encodeParts = async (
     const path = `${dir}/part${i}.mp4`;
     const report = ({ time }: { time: number }) => {
       times[i] = Math.max(times[i], time);
-      const done = times.reduce((sum, t) => sum + t, 0);
+      const done = times.reduce((sum, t) => sum + t, starts[0]);
       onProgress?.({ progress: Math.min(1, done / length), time: done });
     };
     const code = await ffmpegs[i].exec(

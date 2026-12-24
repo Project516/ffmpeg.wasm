@@ -361,6 +361,7 @@ describe("[helpers] transcode()", () => {
             return 0;
           }
           if (fail?.(args)) return 1;
+          ffmpeg.onProgress?.({ progress: 0, time: 3e6 });
           if (args.includes("concat")) ffmpeg.list = ffmpeg.files.get(args[args.indexOf("concat") + 2]);
           ffmpeg.files.set(outputOf(args), bytes(5));
           return 0;
@@ -392,6 +393,13 @@ describe("[helpers] transcode()", () => {
       expect(pool[0].list).to.equal(
         "file part0.mp4\nduration 3.400000\nfile part1.mp4\nduration 3.500000\nfile part2.mp4"
       );
+    });
+
+    it("reports the time in the whole video", async () => {
+      const seen = [];
+      await convert({ onProgress: (event) => seen.push(event) });
+      expect(seen.map(({ time }) => time)).to.deep.equal([3.1e6, 6.1e6, 9.1e6, 12e6]);
+      expect(seen.at(-1).progress).to.equal(1);
     });
 
     it("encodes the audio when it cannot be copied", async () => {
