@@ -17,7 +17,8 @@ const mkv = await transcode(ffmpeg, file, { format: 'mkv', copyStreams: true });
   seconds.
 - **Use the browser's video codecs.** The JSPI core can encode and decode with
   [WebCodecs](/docs/getting-started/cores#webcodecs), at lower quality for the
-  same size.
+  same size. In `transcode()`, set
+  [`browserCodecs: true`](/docs/getting-started/usage#browser-codecs).
 - **Pick a faster encoder setting:** `-preset ultrafast` for x264,
   `-deadline realtime` for VP9.
 - **For thumbnails, decode only keyframes** with `keyframesOnly: true`. Thirty

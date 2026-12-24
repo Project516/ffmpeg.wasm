@@ -88,6 +88,20 @@ describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
     expect(keys).to.include(1);
   });
 
+  it("is what transcode() uses with browserCodecs", async () => {
+    const input = await ffmpeg.readFile("out.webm");
+    logs = [];
+    const output = await FFmpegWASM.transcode(ffmpeg, input, {
+      format: "webm",
+      width: 160,
+      browserCodecs: true,
+    });
+    const mapping = logs.filter((l) => l.includes("->")).join("\n");
+    expect(mapping).to.include("(vp9_webcodecs) -> vp9 (vp9_webcodecs)");
+    await ffmpeg.writeFile("small.webm", output);
+    await check("small.webm");
+  });
+
   it("does not change the default codecs", async () => {
     await exec("-i", "out.webm", "default.webm");
     const mapping = logs.filter((l) => l.includes("->")).join("\n");
