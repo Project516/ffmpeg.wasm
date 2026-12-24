@@ -1022,6 +1022,13 @@ int __wrap_pthread_cond_broadcast(pthread_cond_t *cond)
     return 0;
 }
 
+int __wrap_sched_yield(void)
+{
+    pfiber_ensure_main();
+    pfiber_reschedule();
+    return 0;
+}
+
 int __wrap_usleep(unsigned usec)
 {
     pfiber_ensure_main();

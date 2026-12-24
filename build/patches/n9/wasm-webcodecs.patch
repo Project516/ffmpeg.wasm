@@ -1,0 +1,80 @@
+diff --git a/configure b/configure
+index f5e1fbb..080d0b0 100755
+--- a/configure
++++ b/configure
+@@ -302,6 +302,8 @@ External library support:
+   --enable-libvpx          enable VP8 and VP9 de/encoding via libvpx [no]
+   --enable-libvvenc        enable H.266/VVC encoding via vvenc [no]
+   --enable-libwebp         enable WebP encoding via libwebp [no]
++  --enable-webcodecs       enable codecs through the browser's WebCodecs,
++                           for Emscripten with JSPI [no]
+   --enable-libx264         enable H.264 encoding via x264 [no]
+   --enable-libx265         enable HEVC encoding via x265 [no]
+   --enable-libxeve         enable EVC encoding via libxeve [no]
+@@ -2128,6 +2130,7 @@ EXTERNAL_LIBRARY_LIST="
+     libzimg
+     libzmq
+     libzvbi
++    webcodecs
+     lv2
+     mediacodec
+     ohcodec
+@@ -3781,6 +3784,16 @@ pcm_mulaw_at_encoder_deps="audiotoolbox"
+ pcm_mulaw_at_encoder_select="audio_frame_queue"
+ chromaprint_muxer_deps="chromaprint"
+ h264_videotoolbox_encoder_deps="pthreads"
++h264_webcodecs_decoder_deps="webcodecs"
++h264_webcodecs_decoder_select="h264_mp4toannexb_bsf"
++h264_webcodecs_encoder_deps="webcodecs"
++hevc_webcodecs_decoder_deps="webcodecs"
++hevc_webcodecs_decoder_select="hevc_mp4toannexb_bsf"
++hevc_webcodecs_encoder_deps="webcodecs"
++vp9_webcodecs_decoder_deps="webcodecs"
++vp9_webcodecs_encoder_deps="webcodecs"
++av1_webcodecs_decoder_deps="webcodecs"
++av1_webcodecs_encoder_deps="webcodecs"
+ h264_videotoolbox_encoder_select="atsc_a53 videotoolbox_encoder"
+ hevc_videotoolbox_encoder_deps="pthreads"
+ hevc_videotoolbox_encoder_select="atsc_a53 videotoolbox_encoder"
+diff --git a/libavcodec/Makefile b/libavcodec/Makefile
+index 2ea4f94..6c68575 100644
+--- a/libavcodec/Makefile
++++ b/libavcodec/Makefile
+@@ -189,6 +189,7 @@ OBJS-$(CONFIG_V4L2_M2M)                += v4l2_m2m.o v4l2_context.o v4l2_buffers
+ OBJS-$(CONFIG_WMA_FREQS)               += wma_freqs.o
+ OBJS-$(CONFIG_WMV2DSP)                 += wmv2dsp.o
+ 
++OBJS-$(CONFIG_WEBCODECS)               += wasm/webcodecs.o
+ # decoders/encoders
+ OBJS-$(CONFIG_ZERO12V_DECODER)         += 012v.o
+ OBJS-$(CONFIG_A64MULTI_ENCODER)        += a64multienc.o elbg.o
+diff --git a/libavcodec/allcodecs.c b/libavcodec/allcodecs.c
+index b12dcc4..9fb98e7 100644
+--- a/libavcodec/allcodecs.c
++++ b/libavcodec/allcodecs.c
+@@ -936,6 +936,15 @@ extern const FFCodec ff_vnull_decoder;
+ extern const FFCodec ff_vnull_encoder;
+ extern const FFCodec ff_anull_decoder;
+ extern const FFCodec ff_anull_encoder;
++/* WebCodecs, last so that no codec of theirs becomes a default */
++extern const FFCodec ff_h264_webcodecs_encoder;
++extern const FFCodec ff_h264_webcodecs_decoder;
++extern const FFCodec ff_hevc_webcodecs_encoder;
++extern const FFCodec ff_hevc_webcodecs_decoder;
++extern const FFCodec ff_vp9_webcodecs_encoder;
++extern const FFCodec ff_vp9_webcodecs_decoder;
++extern const FFCodec ff_av1_webcodecs_encoder;
++extern const FFCodec ff_av1_webcodecs_decoder;
+ 
+ // The iterate API is not usable with ossfuzz due to the excessive size of binaries created
+ #if CONFIG_OSSFUZZ
+@@ -979,6 +988,9 @@ static const AVCodec *find_codec(enum AVCodecID id, int (*x)(const AVCodec *))
+     while ((p = av_codec_iterate(&i))) {
+         if (!x(p))
+             continue;
++        /* A WebCodecs codec is only used when asked for by name. */
++        if (p->wrapper_name && !strcmp(p->wrapper_name, "webcodecs"))
++            continue;
+         if (p->id == id) {
+             if (p->capabilities & AV_CODEC_CAP_EXPERIMENTAL && !experimental) {
+                 experimental = p;

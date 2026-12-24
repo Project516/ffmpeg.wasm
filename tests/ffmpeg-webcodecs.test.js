@@ -1,0 +1,130 @@
+// The WebCodecs codecs of the JSPI core. VP9, since Playwright's Chromium has
+// no H.264.
+describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
+  const WIDTH = 320;
+  const HEIGHT = 240;
+  const FRAMES = 60;
+  const SOURCE = [
+    "-f", "lavfi", "-i", `testsrc2=size=${WIDTH}x${HEIGHT}:rate=30`,
+    "-frames:v", `${FRAMES}`, "-pix_fmt", "yuv420p",
+  ];
+  let ffmpeg;
+  let logs = [];
+
+  const exec = async (...args) => {
+    logs = [];
+    const ret = await ffmpeg.exec(args);
+    expect(ret, logs.join("\n")).to.equal(0);
+  };
+
+  const packets = async (path) => {
+    const ret = await ffmpeg.ffprobe([
+      "-v", "error", "-count_frames", "-show_entries",
+      "stream=codec_type,nb_read_frames:packet=codec_type,pts_time,dts,flags",
+      "-of", "json", path,
+      "-o", "probe.json",
+    ]);
+    expect(ret).to.equal(0);
+    return JSON.parse(await ffmpeg.readFile("probe.json", "utf8"));
+  };
+
+  const check = async (path) => {
+    const { streams, packets_and_frames, packets: list } = await packets(path);
+    expect(Number(streams[0].nb_read_frames)).to.equal(FRAMES);
+    const dts = (list ?? packets_and_frames.filter((p) => p.type === "packet"))
+      .map((p) => Number(p.dts));
+    expect(dts).to.deep.equal([...dts].sort((a, b) => a - b));
+  };
+
+  before(async function () {
+    const supported =
+      typeof VideoEncoder !== "undefined" &&
+      (
+        await VideoEncoder.isConfigSupported({
+          codec: "vp09.00.31.08",
+          width: WIDTH,
+          height: HEIGHT,
+        })
+      ).supported;
+    if (!supported) this.skip();
+    ffmpeg = new FFmpegWASM.FFmpeg();
+    ffmpeg.on("log", ({ message }) => logs.push(message));
+    await ffmpeg.load({ coreURL: CORE_URL });
+    await exec(...SOURCE, "-c:v", "libvpx", "source.webm");
+  });
+
+  after(() => ffmpeg?.terminate());
+
+  it("encodes VP9", async () => {
+    await exec(...SOURCE, "-c:v", "vp9_webcodecs", "out.webm");
+    await check("out.webm");
+  });
+
+  it("decodes and encodes VP9, twice", async () => {
+    for (const out of ["a.mp4", "b.mp4"]) {
+      await exec(
+        "-c:v", "vp9_webcodecs", "-i", "out.webm",
+        "-c:v", "vp9_webcodecs", "-g", "15", out
+      );
+      await check(out);
+    }
+  });
+
+  it("keeps audio and forced keyframes", async () => {
+    await exec(
+      ...SOURCE.slice(0, 4), "-f", "lavfi", "-i", "sine", "-t", "2",
+      "-pix_fmt", "yuv420p", "-c:v", "vp9_webcodecs",
+      "-force_key_frames", "1", "-c:a", "libopus", "av.webm"
+    );
+    const { streams, packets: list, packets_and_frames } =
+      await packets("av.webm");
+    expect(streams.map((s) => s.codec_type)).to.have.members([
+      "video",
+      "audio",
+    ]);
+    const keys = (list ?? packets_and_frames)
+      .filter((p) => p.codec_type === "video" && p.flags?.startsWith("K"))
+      .map((p) => Number(p.pts_time));
+    expect(keys).to.include(1);
+  });
+
+  it("does not change the default codecs", async () => {
+    await exec("-i", "out.webm", "default.webm");
+    const mapping = logs.filter((l) => l.includes("->")).join("\n");
+    expect(mapping).to.include("libvpx-vp9");
+    expect(mapping).not.to.include("webcodecs");
+  });
+
+  it("stops at the timeout, then runs another command", async () => {
+    const start = performance.now();
+    const ret = await ffmpeg.exec(
+      ["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-t", "600",
+        "-pix_fmt", "yuv420p", "-c:v", "vp9_webcodecs", "long.webm"],
+      1000
+    );
+    expect(ret).to.equal(1);
+    expect(performance.now() - start).to.be.below(10000);
+    await exec(...SOURCE, "-c:v", "vp9_webcodecs", "after.webm");
+    await check("after.webm");
+  });
+
+  it("runs a command after an aborted one", async function () {
+    // The signal reaches a running command through a SharedArrayBuffer.
+    if (!crossOriginIsolated) this.skip();
+    const controller = new AbortController();
+    const onProgress = () => controller.abort();
+    ffmpeg.on("progress", onProgress);
+    const long = ffmpeg.exec(
+      ["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-t", "600",
+        "-pix_fmt", "yuv420p", "-c:v", "vp9_webcodecs", "long.webm"],
+      undefined,
+      { signal: controller.signal }
+    );
+    let error;
+    await long.catch((e) => (error = e));
+    ffmpeg.off("progress", onProgress);
+    expect(error?.name).to.equal("AbortError");
+    await exec(...SOURCE, "-c:v", "vp9_webcodecs", "after.webm");
+    await check("after.webm");
+  });
+});

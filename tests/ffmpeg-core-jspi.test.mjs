@@ -48,6 +48,18 @@ describe("[ffmpeg-core][jspi]", () => {
     assert.match(out, /duration=/);
   });
 
+  it("fails a WebCodecs encoder without WebCodecs, then still transcodes", async () => {
+    let out = "";
+    core.setLogger(({ message }) => (out += message));
+    assert.notEqual(
+      await core.exec("-i", "video.mp4", "-c:v", "vp9_webcodecs", "out.webm"),
+      0
+    );
+    assert.match(out, /no VideoEncoder.*Use -c:v libvpx-vp9 instead/);
+    assert.equal(await core.exec("-i", "video.mp4", "video.avi"), 0);
+    core.FS.unlink("video.avi");
+  });
+
   it("refuses a second command while one runs", async () => {
     const run = core.exec("-i", "video.mp4", "video.avi");
     assert.throws(() => core.exec("-h"), /one command at a time/);
