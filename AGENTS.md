@@ -118,6 +118,8 @@ Most code changes need no doc change. Agents can read the code.
   [simd.md](docs/internals/simd.md).
 - `src/vpx-wasm`: WebAssembly SIMD kernels for libvpx's VP9 encoder, copied
   over libvpx's NEON files by `build/libvpx.sh`.
+- `src/x264-wasm`: WebAssembly SIMD kernels for x264, hooked in by
+  `build/patches/x264`.
 - `src/dav1d-wasm`: WebAssembly SIMD kernels for dav1d, hooked in by
   `build/patches/dav1d`.
 - `src/hevc-wasm`: WebAssembly SIMD kernels for FFmpeg's HEVC decoder, hooked

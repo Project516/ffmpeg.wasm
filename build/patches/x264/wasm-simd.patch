@@ -1,0 +1,152 @@
+diff --git a/common/dct.c b/common/dct.c
+index 90997cab..d9b501f6 100644
+--- a/common/dct.c
++++ b/common/dct.c
+@@ -41,6 +41,9 @@
+ #if HAVE_MSA
+ #   include "mips/dct.h"
+ #endif
++#if HAVE_MSA && !HIGH_BIT_DEPTH
++#   include "wasm_dct8.h"
++#endif
+ 
+ static void dct4x4dc( dctcoef d[16] )
+ {
+@@ -724,6 +727,8 @@ void x264_dct_init( uint32_t cpu, x264_dct_function_t *dctf )
+         dctf->add16x16_idct_dc = x264_add16x16_idct_dc_msa;
+         dctf->add8x8_idct8     = x264_add8x8_idct8_msa;
+         dctf->add16x16_idct8   = x264_add16x16_idct8_msa;
++        dctf->sub8x8_dct8      = wasm_sub8x8_dct8;
++        dctf->sub16x16_dct8    = wasm_sub16x16_dct8;
+     }
+ #endif
+ 
+diff --git a/common/mc.c b/common/mc.c
+index d5e6d550..8db5dc62 100644
+--- a/common/mc.c
++++ b/common/mc.c
+@@ -607,6 +607,10 @@ static void mbtree_fix8_unpack( float *dst, uint16_t *src, int count )
+         dst[i] = (int16_t)endian_fix16( src[i] ) * (1.0f/256.0f);
+ }
+ 
++#if HAVE_MSA && !HIGH_BIT_DEPTH
++#include "wasm_mc.h"
++#endif
++
+ void x264_mc_init( uint32_t cpu, x264_mc_functions_t *pf, int cpu_independent )
+ {
+     pf->mc_luma   = mc_luma;
+@@ -687,6 +691,10 @@ void x264_mc_init( uint32_t cpu, x264_mc_functions_t *pf, int cpu_independent )
+     if( cpu&X264_CPU_MSA )
+         x264_mc_init_mips( cpu, pf );
+ #endif
++#if HAVE_MSA && !HIGH_BIT_DEPTH
++    if( cpu&X264_CPU_MSA )
++        wasm_mc_init( pf );
++#endif
+ 
+     if( cpu_independent )
+     {
+diff --git a/common/mips/pixel-c.c b/common/mips/pixel-c.c
+index 8d59d23e..369ba191 100644
+--- a/common/mips/pixel-c.c
++++ b/common/mips/pixel-c.c
+@@ -27,6 +27,7 @@
+ #include "macros.h"
+ #include "pixel.h"
+ #include "predict.h"
++#include "wasm_satd.h"
+ 
+ #if !HIGH_BIT_DEPTH
+ #define CALC_MSE_B( src, ref, var )                                    \
+@@ -1301,37 +1302,37 @@ uint64_t x264_pixel_hadamard_ac_16x16_msa( uint8_t *p_pix, intptr_t i_stride )
+ int32_t x264_pixel_satd_4x4_msa( uint8_t *p_pix1, intptr_t i_stride,
+                                  uint8_t *p_pix2, intptr_t i_stride2 )
+ {
+-    return pixel_satd_4width_msa( p_pix1, i_stride, p_pix2, i_stride2, 4 );
++    return wasm_satd_4w( p_pix1, i_stride, p_pix2, i_stride2, 4 );
+ }
+ 
+ int32_t x264_pixel_satd_4x8_msa( uint8_t *p_pix1, intptr_t i_stride,
+                                  uint8_t *p_pix2, intptr_t i_stride2 )
+ {
+-    return pixel_satd_4width_msa( p_pix1, i_stride, p_pix2, i_stride2, 8 );
++    return wasm_satd_4w( p_pix1, i_stride, p_pix2, i_stride2, 8 );
+ }
+ 
+ int32_t x264_pixel_satd_4x16_msa( uint8_t *p_pix1, intptr_t i_stride,
+                                   uint8_t *p_pix2, intptr_t i_stride2 )
+ {
+-    return pixel_satd_4width_msa( p_pix1, i_stride, p_pix2, i_stride2, 16 );
++    return wasm_satd_4w( p_pix1, i_stride, p_pix2, i_stride2, 16 );
+ }
+ 
+ int32_t x264_pixel_satd_8x4_msa( uint8_t *p_pix1, intptr_t i_stride,
+                                  uint8_t *p_pix2, intptr_t i_stride2 )
+ {
+-    return pixel_satd_8width_msa( p_pix1, i_stride, p_pix2, i_stride2, 4 );
++    return wasm_satd_8w( p_pix1, i_stride, p_pix2, i_stride2, 4 );
+ }
+ 
+ int32_t x264_pixel_satd_8x8_msa( uint8_t *p_pix1, intptr_t i_stride,
+                                  uint8_t *p_pix2, intptr_t i_stride2 )
+ {
+-    return pixel_satd_8width_msa( p_pix1, i_stride, p_pix2, i_stride2, 8 );
++    return wasm_satd_8w( p_pix1, i_stride, p_pix2, i_stride2, 8 );
+ }
+ 
+ int32_t x264_pixel_satd_8x16_msa( uint8_t *p_pix1, intptr_t i_stride,
+                                   uint8_t *p_pix2, intptr_t i_stride2 )
+ {
+-    return pixel_satd_8width_msa( p_pix1, i_stride, p_pix2, i_stride2, 16 );
++    return wasm_satd_8w( p_pix1, i_stride, p_pix2, i_stride2, 16 );
+ }
+ 
+ int32_t x264_pixel_satd_16x8_msa( uint8_t *p_pix1, intptr_t i_stride,
+@@ -1339,8 +1340,8 @@ int32_t x264_pixel_satd_16x8_msa( uint8_t *p_pix1, intptr_t i_stride,
+ {
+     uint32_t u32Sum = 0;
+ 
+-    u32Sum = pixel_satd_8width_msa( p_pix1, i_stride, p_pix2, i_stride2, 8 );
+-    u32Sum += pixel_satd_8width_msa( p_pix1 + 8, i_stride,
++    u32Sum = wasm_satd_8w( p_pix1, i_stride, p_pix2, i_stride2, 8 );
++    u32Sum += wasm_satd_8w( p_pix1 + 8, i_stride,
+                                      p_pix2 + 8, i_stride2, 8 );
+ 
+     return u32Sum;
+@@ -1351,8 +1352,8 @@ int32_t x264_pixel_satd_16x16_msa( uint8_t *p_pix1, intptr_t i_stride,
+ {
+     uint32_t u32Sum = 0;
+ 
+-    u32Sum = pixel_satd_8width_msa( p_pix1, i_stride, p_pix2, i_stride2, 16 );
+-    u32Sum += pixel_satd_8width_msa( p_pix1 + 8, i_stride,
++    u32Sum = wasm_satd_8w( p_pix1, i_stride, p_pix2, i_stride2, 16 );
++    u32Sum += wasm_satd_8w( p_pix1 + 8, i_stride,
+                                      p_pix2 + 8, i_stride2, 16 );
+ 
+     return u32Sum;
+diff --git a/common/pixel.c b/common/pixel.c
+index 113df307..35159ebd 100644
+--- a/common/pixel.c
++++ b/common/pixel.c
+@@ -45,6 +45,9 @@
+ #if HAVE_MSA
+ #   include "mips/pixel.h"
+ #endif
++#if HAVE_MSA && !HIGH_BIT_DEPTH
++#   include "wasm_var2.h"
++#endif
+ 
+ 
+ /****************************************************************************
+@@ -1492,8 +1495,8 @@ void x264_pixel_init( uint32_t cpu, x264_pixel_function_t *pixf )
+         pixf->var[PIXEL_16x16] = x264_pixel_var_16x16_msa;
+         pixf->var[PIXEL_8x16]  = x264_pixel_var_8x16_msa;
+         pixf->var[PIXEL_8x8]   = x264_pixel_var_8x8_msa;
+-      //pixf->var2[PIXEL_8x16]  = x264_pixel_var2_8x16_msa;
+-      //pixf->var2[PIXEL_8x8]   = x264_pixel_var2_8x8_msa;
++        pixf->var2[PIXEL_8x16]  = wasm_var2_8x16;
++        pixf->var2[PIXEL_8x8]   = wasm_var2_8x8;
+         pixf->sa8d[PIXEL_16x16] = x264_pixel_sa8d_16x16_msa;
+         pixf->sa8d[PIXEL_8x8]   = x264_pixel_sa8d_8x8_msa;
+     }

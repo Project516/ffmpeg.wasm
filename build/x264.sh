@@ -8,12 +8,15 @@ CONF_FLAGS=(
   --enable-static                 # build static library
   --disable-cli                   # disable cli build
   --disable-asm                   # disable assembly
-  --extra-cflags="$CFLAGS -I/msa" # add extra cflags
+  --extra-cflags="$CFLAGS -I/msa -I/x264-wasm" # add extra cflags
   ${FFMPEG_ST:+ --disable-thread} # disable thread when FFMPEG_ST is defined
 )
 
 # slicetype_slice_cost returns void but is called as void *(*)(void *), which traps in wasm
 sed -i 's/^static void slicetype_slice_cost(/static void *slicetype_slice_cost(/; /s->do_search, s->w, s->output_inter, s->output_intra );/a\    return NULL;' encoder/slicetype.c
+
+# Point x264 at src/x264-wasm where that beats its MSA or C code.
+patch -p1 < /patches/wasm-simd.patch
 
 emconfigure ./configure "${CONF_FLAGS[@]}"
 
