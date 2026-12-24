@@ -5,6 +5,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- The JSPI core can encode and decode H.264, HEVC, VP9 and AV1 with the browser's own codecs, through WebCodecs: `-c:v h264_webcodecs`, and the same for the others. This is many times faster than the encoders in the core, at lower quality for the same size. What works depends on the browser.
+
 ### Changed
 
 - Encoding VP9 is up to 19 percent faster. The output is the same.
