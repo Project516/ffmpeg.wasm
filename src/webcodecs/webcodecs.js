@@ -294,6 +294,7 @@ const webcodecs = (() => {
     state.reorder = test.reorder;
     state.inputs = [];
     state.output = 0;
+    state.timestamp = -Infinity;
     state.extradata = !globalHeader
       ? null
       : codec.startsWith("av01")
@@ -337,13 +338,16 @@ const webcodecs = (() => {
         data.set(HEAPU8.subarray(from, from + length), offset);
       }
     });
+    // The output callback finds a packet's times by its timestamp, so two frames
+    // must not share one.
+    state.timestamp = Math.max(Math.round(timestamp), state.timestamp + 1);
     let frame;
     try {
       frame = new VideoFrame(data, {
         format,
         codedWidth: width,
         codedHeight: height,
-        timestamp,
+        timestamp: state.timestamp,
         duration,
         colorSpace: state.colorSpace,
       });
