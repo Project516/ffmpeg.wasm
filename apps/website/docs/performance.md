@@ -19,8 +19,10 @@ const mkv = await transcode(ffmpeg, file, { format: 'mkv', copyStreams: true });
   [WebCodecs](/docs/getting-started/cores#webcodecs), at lower quality for the
   same size. In `transcode()`, set
   [`browserCodecs: true`](/docs/getting-started/usage#browser-codecs).
-- **Pick a faster encoder setting:** `-preset ultrafast` for x264,
-  `-deadline realtime` for VP9.
+- **Pick a faster encoder setting:** `-preset ultrafast` for x264, or
+  `-deadline realtime -cpu-used 8` for VP9. In one test, that made VP9 encoding
+  about 10 times faster at nearly the same quality, with files 30 to 65 percent
+  larger. `-deadline realtime` alone was 5 to 6 times faster.
 - **For thumbnails, decode only keyframes** with `keyframesOnly: true`. Thirty
   images from a 5 minute video took 0.4 seconds instead of 28.
 - **Re-encoding a long video? Try the multithread core.** It runs FFmpeg's
