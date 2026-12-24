@@ -1,0 +1,112 @@
+---
+slug: release-0.23.0
+title: "0.23.0 can use the browser's own video codecs"
+authors: [project516]
+tags: [release, performance]
+---
+
+import SpeedChart from "@site/src/components/SpeedChart";
+import { browsers, cores } from "./benchmark";
+
+Your browser already has fast video encoders and decoders, which it uses for
+video calls and playback. From version 0.23.0, ffmpeg.wasm can use them too.
+Resizing a 4 second H.264 clip from 1080p to 720p takes 33 seconds in Chrome
+with `@ffmpeg/core` 0.13.0, the original project's build. With the browser's
+codecs it takes 1.6.
+
+<!--truncate-->
+
+That speed costs quality in Chrome, and you have to ask for it. The codecs built
+into the core are faster in this release as well, and those give the same output
+as before.
+
+## With the browser's codecs
+
+<SpeedChart
+  caption="Seconds to convert a 4 second clip in the browser. Shorter is better."
+  after="0.23.0"
+  cores={browsers}
+/>
+
+Chrome is about 20 to 30 times as fast as the original, and Firefox about 9 to
+10 times. A 60 second clip gave similar results. To turn it on, pass one option
+to `transcode()`:
+
+```js
+const mp4 = await transcode(ffmpeg, file, {
+  format: "mp4",
+  browserCodecs: true,
+  videoBitrate: "4M",
+});
+```
+
+FFmpeg still does everything else, such as reading the file, resizing, and
+writing the MP4. If the browser can't encode or decode the video, `transcode()`
+uses the codecs in the core.
+
+### What it costs
+
+The table is for the 1080p to 720p clip. SSIM measures how close the result is to
+the source, and 1 would be identical.
+
+| encoder | time | file size | SSIM |
+| --- | --- | --- | --- |
+| x264 in the core, in Chrome | 12.2 s | 1.4 MB | 0.972 |
+| Chrome, default bit rate | 1.6 s | 1.4 MB | 0.920 |
+| Chrome, bit rate raised to match x264 | 1.7 s | 6.3 MB | 0.973 |
+| x264 in the core, in Firefox | 9.4 s | 1.4 MB | 0.972 |
+| Firefox, default bit rate | 3.3 s | 1.3 MB | 0.967 |
+| Firefox, bit rate raised to match x264 | 3.5 s | 1.6 MB | 0.972 |
+
+Chrome's encoder needs a file more than four times as large to look as good as
+x264. Firefox's comes close to x264 and takes about twice as long as Chrome's.
+If file size matters more than time, keep using x264.
+
+These computers had no graphics card, so the browsers encoded on the processor.
+We have not tested hardware encoders, Safari or phones. Try it on the devices
+you care about before you rely on it.
+
+The browser's codecs need the JSPI core, which is the default in current
+browsers. They don't work in Node.js. The
+[documentation](/docs/getting-started/cores#webcodecs) lists the other limits.
+
+## Without them
+
+Commands that use the core's own codecs are about 1.2 times as fast as in 0.22.0
+for most video conversions, and about 2.5 to 4 times as fast as the original.
+
+<SpeedChart
+  caption="Seconds to run one command in Node.js. Shorter is better."
+  after="0.23.0"
+  cores={cores}
+/>
+
+This comes from more loops written for WebAssembly SIMD, which handles up to 16
+pixels at once. The new ones are in the H.264 and VP9 encoders and in the H.264,
+VP8 and VP9 decoders.
+
+MP3 encoding gains nothing, and on the multithread core it is slightly slower
+than the original. That core now loads in under 0.2 seconds in Node.js, which
+more than makes up for it if you load it for one command.
+
+## How we measured
+
+The numbers are medians of up to five runs on GitHub Actions runners with four
+virtual processors. We ran the original once for each VP9 conversion, because it
+takes up to four minutes. The clips are animation from Big Buck Bunny. Both the
+clips and the machines differ from those in the
+[0.22.0 post](/blog/release-0.22.0), so don't compare seconds between the two.
+
+## Also in this release
+
+8-bit 4:2:2 H.264, which some cameras record, decoded with wrong pixels. It now
+matches FFmpeg on a desktop. The
+[changelog](https://github.com/Project516/ffmpeg.wasm/blob/master/CHANGELOG.md)
+has the rest.
+
+There are no breaking changes. If you are coming from `@ffmpeg/ffmpeg`, start
+with the [migration guide](/docs/migration).
+
+```sh
+pnpm add @project516/ffmpeg-wasm
+```
