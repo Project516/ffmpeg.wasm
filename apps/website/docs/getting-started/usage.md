@@ -179,6 +179,34 @@ const mp4 = await transcode(ffmpeg, file, {
 
 [Browser codecs](/docs/getting-started/cores#webcodecs) has the details.
 
+### Encode parts at the same time {#encode-in-parts}
+
+Pass `transcode()` several loaded instances, and each encodes a part of the
+video at the same time (available from 0.23.0). It works on an ordinary page,
+without the headers the multithread core needs.
+
+```js
+const pool = await Promise.all(
+  Array.from({ length: 4 }, async () => {
+    const ffmpeg = new FFmpeg();
+    await ffmpeg.load();
+    return ffmpeg;
+  })
+);
+const mp4 = await transcode(pool, file, { format: 'mp4', height: 720 });
+```
+
+- **Use as many instances as the device has real CPU cores,** or fewer. Each one
+  needs its own memory, which matters on a phone.
+- The video is cut at keyframes. A video with few of them, or one shorter than
+  about 4 seconds, is converted by the first instance alone.
+- So is one with `fps`, `start`, `duration` or `copyStreams` for the video, and
+  with `args` other than common encoder options such as `-crf` and `-preset`.
+- It is for H.264, HEVC, VP9 and AV1 output in `mp4`, `m4v`, `mov`, `mkv` or
+  `webm`. With `browserCodecs: true`, the browser's codecs are tried first, on
+  the first instance.
+- With `videoBitrate`, each part gets that bit rate, however complex it is.
+
 ### Extract frames
 
 `extractFrames()` writes `png`, `jpg` or `webp` images. `webp` needs a core

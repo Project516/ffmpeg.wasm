@@ -332,6 +332,107 @@ describe("[helpers] transcode()", () => {
       expect(await convert({ format: "mp4" }, {})).to.deep.equal([[null, null]]);
       expect(await convert({ format: "mp4", noVideo: true }, { stream: h264 })).to.deep.equal([[null, null]]);
     });
+
+    it("is used when the streams cannot be copied", async () => {
+      const options = { format: "webm", copyStreams: true };
+      expect(await convert(options, { stream: h264, missing: ["copy"] })).to.deep.equal([
+        [null, "copy"],
+        ["h264_webcodecs", "vp9_webcodecs"],
+      ]);
+    });
+  });
+
+  describe("with several instances", () => {
+    const h264 = { start_time: "0.100000" };
+    // Runs with three instances. `packets` are the keyframes ffprobe finds.
+    const convert = async (options, { streams = [h264], duration = "12.0", packets, fail } = {}) => {
+      const found = packets ?? [
+        { pts_time: "3.500000", flags: "K__" },
+        { pts_time: "7.000000", flags: "K__" },
+      ];
+      const pool = [new FakeFFmpeg(), new FakeFFmpeg(), new FakeFFmpeg()];
+      for (const ffmpeg of pool) {
+        ffmpeg.onRun = (args) => {
+          const probed = args.indexOf("-o");
+          if (probed !== -1) {
+            const answer =
+              args.includes("-read_intervals") ? { packets: found } : { streams, format: { start_time: "0.0", duration } };
+            ffmpeg.files.set(args[probed + 1], JSON.stringify(answer));
+            return 0;
+          }
+          if (fail?.(args)) return 1;
+          ffmpeg.onProgress?.({ progress: 0, time: 3e6 });
+          if (args.includes("concat")) ffmpeg.list = ffmpeg.files.get(args[args.indexOf("concat") + 2]);
+          ffmpeg.files.set(outputOf(args), bytes(5));
+          return 0;
+        };
+      }
+      const out = await transcode(pool, bytes(1), { format: "mp4", ...options });
+      expect(out).to.deep.equal(bytes(5));
+      for (const ffmpeg of pool) {
+        expect(ffmpeg.files.size).to.equal(0);
+        expect([...ffmpeg.dirs]).to.deep.equal(["/"]);
+      }
+      return pool;
+    };
+    const commands = (pool) => pool.map((ffmpeg) => ffmpeg.execs.map(({ args }) => args.join(" ")));
+
+    it("encodes a part on each and joins them with the audio", async () => {
+      const pool = await convert({
+        width: 640,
+        audioBitrate: "96k",
+        args: ["-crf", "20", "-movflags", "+faststart"],
+      });
+      const [[one, join], [two], [three]] = commands(pool);
+      const video = "-map 0:v:0 -c:v libx264 -vf scale=640:-2 -crf 20";
+      expect(one).to.match(/^-ss 0\.100000 -t 3\.400000 -i \S+ /).and.to.include(video);
+      expect(two).to.match(/^-ss 3\.500000 -t 3\.500000 -i \S+ /).and.to.include(video);
+      expect(three).to.match(/^-ss 7\.000000 -i \S+ /).and.to.include(video);
+      expect(join).to.match(/^-itsoffset 0\.100000 -f concat -i \S+ -vn -i \S+ /);
+      expect(join).to.include("-c:v copy -b:a 96k -movflags +faststart").and.to.not.include("-crf");
+      expect(pool[0].list).to.equal(
+        "file part0.mp4\nduration 3.400000\nfile part1.mp4\nduration 3.500000\nfile part2.mp4"
+      );
+    });
+
+    it("reports the time in the whole video", async () => {
+      const seen = [];
+      await convert({ onProgress: (event) => seen.push(event) });
+      expect(seen.map(({ time }) => time)).to.deep.equal([3.1e6, 6.1e6, 9.1e6, 12e6]);
+      expect(seen.at(-1).progress).to.equal(1);
+    });
+
+    it("encodes the audio when it cannot be copied", async () => {
+      const [[, copied, encoded]] = commands(
+        await convert({ copyStreams: true, width: 640 }, { fail: (args) => args.join(" ").includes("-c:a copy") })
+      );
+      expect(copied).to.include("concat").and.to.include("-c:a copy");
+      expect(encoded).to.include("concat").and.to.not.include("-c:a copy");
+    });
+
+    for (const [name, options, media] of [
+      ["an option that needs the whole video", { fps: 24 }],
+      ["a filter in args", { args: ["-vf", "reverse"] }],
+      ["a trim", { start: 2 }],
+      ["a copied video stream", { format: "mkv", copyStreams: true }],
+      ["a format without video", { format: "gif" }],
+      ["a short video", {}, { duration: "3.0" }],
+      ["a video without other keyframes", {}, { packets: [{ pts_time: "0.100000", flags: "K__" }] }],
+      ["a video with cover art", {}, { streams: [h264, h264] }],
+    ]) {
+      it(`uses only the first for ${name}`, async () => {
+        const [first, second, third] = commands(await convert(options, media));
+        expect(first).to.have.lengthOf(1);
+        expect(first[0]).to.not.include("concat");
+        expect([second, third]).to.deep.equal([[], []]);
+      });
+    }
+
+    it("converts in one piece when a part fails", async () => {
+      const [first] = commands(await convert({}, { fail: (args) => args.includes("7.000000") }));
+      expect(first).to.have.lengthOf(2);
+      expect(first[1]).to.match(/^-i /).and.to.not.include("concat");
+    });
   });
 
   it("drops streams on request", async () => {

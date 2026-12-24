@@ -294,6 +294,145 @@ const browserChoices = async (
 
 const frameNumber = (name: string): number => parseInt(name.slice("frame-".length), 10);
 
+// Encoder options that mean the same for a part as for the whole video, and
+// options for the output file. Each takes one value.
+const PART_ARG =
+  /^-(crf|qp|preset|tune|profile:v|level|pix_fmt|g|bf|refs|deadline|cpu-used|row-mt|tile-columns|x26[45]-params)$/;
+const OUTPUT_ARG = /^-movflags$/;
+const DEFAULT_ENCODERS: Record<string, string> = { h264: "libx264", vp9: "libvpx-vp9" };
+const MIN_PART_SECONDS = 2;
+
+/** How to encode a video in parts. */
+interface Parts {
+  /** Options for each part. */
+  video: string[];
+  /** Options for the output file, which has the joined video and the audio. */
+  output: string[];
+}
+
+/** Undefined when an option needs the video in one piece. */
+const partsFor = (options: TranscodeOptions, video: string[], audio: string[]): Parts | undefined => {
+  const { videoCodec, noVideo, start, duration, fps, args = [] } = options;
+  const codec = BROWSER_FORMATS[options.format.toLowerCase()];
+  if (!codec || noVideo || start || duration || fps) return;
+  if (videoCodec && !BROWSER_ENCODERS[videoCodec]) return;
+  const parts = {
+    video: ["-c:v", videoCodec ?? DEFAULT_ENCODERS[codec], ...video],
+    output: [...audio],
+  };
+  for (let i = 0; i < args.length; i += 2) {
+    const list =
+      PART_ARG.test(args[i]) ? parts.video
+      : OUTPUT_ARG.test(args[i]) ? parts.output
+      : undefined;
+    if (!list || i + 1 === args.length) return;
+    list.push(args[i], args[i + 1]);
+  }
+  return parts;
+};
+
+const microseconds = (seconds: string | undefined): number =>
+  Math.round(Number(seconds ?? 0) * 1e6);
+const seconds = (us: number): string => (us / 1e6).toFixed(6);
+
+/**
+ * The start of each part in microseconds from the start of the input. A part
+ * starts at a keyframe, so that no frame is decoded twice or falls between two
+ * parts. Fewer than `count` when the video is short or has few keyframes.
+ */
+const partStarts = async (
+  ffmpeg: HelperFFmpeg,
+  { dir, inputPath, signal }: Job,
+  count: number,
+  timeLeft: () => number | undefined
+): Promise<{ starts: number[]; length: number }> => {
+  const query = async (...args: string[]) => {
+    const path = `${dir}/parts.json`;
+    await ffmpeg.ffprobe(
+      ["-v", "error", "-print_format", "json", "-select_streams", "v", ...args, inputPath, "-o", path],
+      timeLeft(),
+      { signal }
+    );
+    return JSON.parse(await ffmpeg.readFile(path, "utf8", { signal })) as Partial<ProbeResult> & {
+      packets?: { pts_time?: string; flags?: string }[];
+    };
+  };
+  const { format, streams = [] } = await query(
+    "-show_entries", "format=start_time,duration:stream=start_time"
+  );
+  const length = microseconds(format?.duration);
+  const parts = Math.min(count, Math.floor(length / (MIN_PART_SECONDS * 1e6)));
+  // With several video streams, cover art among them, ffmpeg picks one.
+  if (streams.length !== 1 || !(parts > 1)) return { starts: [], length };
+  const origin = microseconds(format?.start_time);
+  const first = Math.max(0, microseconds(streams[0].start_time) - origin);
+  // The keyframe at or before each of the evenly spaced times.
+  const intervals = Array.from(
+    { length: parts - 1 },
+    (_, i) => `${seconds(origin + (length * (i + 1)) / parts)}%+#1`
+  );
+  const { packets = [] } = await query(
+    "-read_intervals", intervals.join(","), "-show_entries", "packet=pts_time,flags"
+  );
+  const starts = [first];
+  for (const { pts_time: time, flags } of packets) {
+    const start = microseconds(time) - origin;
+    if (time && flags?.startsWith("K") && start > starts[starts.length - 1]) starts.push(start);
+  }
+  return { starts, length };
+};
+
+/**
+ * Encodes each part on its own instance and leaves them in the job of the first
+ * one. Resolves to the arguments that read the joined video.
+ */
+const encodeParts = async (
+  ffmpegs: readonly HelperFFmpeg[],
+  input: MediaInput,
+  job: Job,
+  video: string[],
+  { starts, length }: { starts: number[]; length: number },
+  timeLeft: () => number | undefined,
+  onProgress: TranscodeOptions["onProgress"]
+): Promise<string[]> => {
+  const [first] = ffmpegs;
+  const { signal } = job;
+  const lengthOf = (i: number) => seconds(starts[i + 1] - starts[i]);
+  const times = starts.map(() => 0);
+  const encode = async (i: number, { dir, inputPath }: Job): Promise<void> => {
+    const path = `${dir}/part${i}.mp4`;
+    const report = ({ time }: { time: number }) => {
+      times[i] = Math.max(times[i], time);
+      const done = times.reduce((sum, t) => sum + t, starts[0]);
+      onProgress?.({ progress: Math.min(1, done / length), time: done });
+    };
+    const code = await ffmpegs[i].exec(
+      [
+        "-ss", seconds(starts[i]),
+        ...(i + 1 < starts.length ? ["-t", lengthOf(i)] : []),
+        "-i", inputPath, "-map", "0:v:0", ...video, path,
+      ],
+      timeLeft(),
+      { signal, onProgress: onProgress && report }
+    );
+    if (code !== 0) throw new Error(`part ${i} failed (exit code ${code})`);
+    if (i === 0) return;
+    const data = await ffmpegs[i].readFile(path, "binary", { signal });
+    await first.writeFile(`${job.dir}/part${i}.mp4`, data, { signal });
+  };
+  // Waits for all, so that no instance is still busy when one part fails.
+  const running = starts.map((_, i) =>
+    i === 0 ? encode(0, job) : withJob(ffmpegs[i], input, { signal }, (other) => encode(i, other))
+  );
+  await Promise.allSettled(running);
+  await Promise.all(running);
+  const list = starts.map(
+    (_, i) => `file part${i}.mp4${i + 1 < starts.length ? `\nduration ${lengthOf(i)}` : ""}`
+  );
+  await first.writeFile(`${job.dir}/parts.txt`, list.join("\n"), { signal });
+  return ["-itsoffset", seconds(starts[0]), "-f", "concat", "-i", `${job.dir}/parts.txt`];
+};
+
 const failure = (what: string, code: number, tail: string[]): Error =>
   new Error(
     `${what} failed (exit code ${code})${tail.length ? `:\n${tail.join("\n")}` : ""}`
@@ -356,13 +495,25 @@ export const probe = (
  * });
  * ```
  *
+ * With several loaded instances, each encodes a part of the video at the same
+ * time. Where the video or an option does not allow that, the first one does
+ * all of it.
+ *
+ * @example
+ * ```ts
+ * const mp4 = await transcode([ffmpeg, ffmpeg2], file, { format: "mp4" });
+ * ```
+ *
  * @category Helpers
  */
 export const transcode = async (
-  ffmpeg: HelperFFmpeg,
+  ffmpeg: HelperFFmpeg | readonly HelperFFmpeg[],
   input: MediaInput,
   options: TranscodeOptions
 ): Promise<Bytes> => {
+  const ffmpegs: readonly HelperFFmpeg[] = [ffmpeg].flat();
+  const [first] = ffmpegs;
+  if (!first) throw new TypeError("transcode needs a loaded FFmpeg");
   const { format } = options;
   if (typeof format !== "string" || !/^[A-Za-z0-9]{1,10}$/.test(format)) {
     throw new TypeError("format must be a file extension such as mp4 or webm");
@@ -374,16 +525,18 @@ export const transcode = async (
   positive("duration", options.duration);
   const filters = scaleFilter(options.width, options.height);
   const before: string[] = options.start ? ["-ss", String(options.start)] : [];
-  const after: string[] = [];
+  const video: string[] = [];
+  if (options.videoBitrate !== undefined) video.push("-b:v", String(options.videoBitrate));
+  if (filters.length) video.push("-vf", filters.join(","));
+  const audio: string[] = [];
+  if (options.noAudio) audio.push("-an");
+  if (options.audioCodec) audio.push("-c:a", options.audioCodec);
+  if (options.audioBitrate !== undefined) audio.push("-b:a", String(options.audioBitrate));
+  if (options.sampleRate) audio.push("-ar", String(options.sampleRate));
+  if (options.channels) audio.push("-ac", String(options.channels));
+  const after = [...video, ...audio];
   if (options.noVideo) after.push("-vn");
-  if (options.noAudio) after.push("-an");
-  if (options.audioCodec) after.push("-c:a", options.audioCodec);
-  if (options.videoBitrate !== undefined) after.push("-b:v", String(options.videoBitrate));
-  if (options.audioBitrate !== undefined) after.push("-b:a", String(options.audioBitrate));
-  if (filters.length) after.push("-vf", filters.join(","));
   if (options.fps) after.push("-r", String(options.fps));
-  if (options.sampleRate) after.push("-ar", String(options.sampleRate));
-  if (options.channels) after.push("-ac", String(options.channels));
   if (options.duration) after.push("-t", String(options.duration));
   after.push(...(options.args ?? []));
 
@@ -397,39 +550,71 @@ export const transcode = async (
     }
   }
 
-  return withJob(ffmpeg, input, options, (job) =>
-    withLogTail(ffmpeg, async (tail) => {
+  const copiesVideo = copy.includes("-c:v");
+  const parts =
+    ffmpegs.length > 1 && !copiesVideo ? partsFor(options, video, audio) : undefined;
+  if (parts && !(input instanceof Blob)) {
+    // Read once here instead of in every job.
+    options.signal?.throwIfAborted();
+    const { data, ext } = await readInput(input, options.signal);
+    input = new File([data as BlobPart], `input${ext}`);
+  }
+
+  return withJob(first, input, options, (job) =>
+    withLogTail(first, async (tail) => {
       const { dir, inputPath, signal, timeout } = job;
       const outputPath = `${dir}/output.${format.toLowerCase()}`;
       const { onProgress } = options;
       const deadline = timeout && performance.now() + timeout;
       const timeLeft = () =>
         deadline && Math.max(1, Math.ceil(deadline - performance.now()));
-      const choices: CodecChoice[] = [{ input: [], encoder: options.videoCodec }];
-      if (options.browserCodecs) {
-        choices.unshift(...(await browserChoices(ffmpeg, job, options, timeLeft())));
-      }
+      let code = 1;
+      const unfinished = () => code !== 0 && !(deadline && performance.now() >= deadline);
       // All but the last can fail on a good input: the muxer rejects a copied
       // stream its container cannot hold, and a browser may lack a codec.
-      const attempts = (copy.length ? [copy, []] : [[]]).flatMap((copied) =>
-        (copied.includes("-c:v") ? [{ input: [] }] : choices).map(
-          ({ input: decoder, encoder }: CodecChoice) => [
-            ...before, ...decoder, "-i", inputPath, ...copied,
-            ...(encoder ? ["-c:v", encoder] : []), ...after, outputPath,
-          ]
-        )
-      );
-      let code = 1;
-      for (const args of attempts) {
-        tail.length = 0;
-        code = await ffmpeg.exec(args, timeLeft(), { signal, onProgress });
-        if (code === 0 || (deadline && performance.now() >= deadline)) break;
+      const run = async (attempts: string[][], report = onProgress) => {
+        for (const args of attempts) {
+          if (!unfinished()) return;
+          tail.length = 0;
+          code = await first.exec([...args, outputPath], timeLeft(), { signal, onProgress: report });
+        }
+      };
+      const copies = copy.length && !copiesVideo ? [copy, []] : [[]];
+      const attempts = ({ input: decoder, encoder }: CodecChoice) =>
+        copies.map((copied) => [
+          ...before, ...decoder, "-i", inputPath, ...copied,
+          ...(encoder ? ["-c:v", encoder] : []), ...after,
+        ]);
+      const joinParts = async ({ video, output }: Parts) => {
+        const split = await partStarts(first, job, ffmpegs.length, timeLeft);
+        if (split.starts.length < 2) return;
+        const joined = await encodeParts(ffmpegs, input, job, video, split, timeLeft, onProgress);
+        await run(
+          copies.map((copied) => [
+            ...joined, "-vn", "-i", inputPath, "-map_metadata", "1", "-c:v", "copy", ...copied, ...output,
+          ]),
+          () => {}
+        );
+        if (code === 0) onProgress?.({ progress: 1, time: split.length });
+      };
+
+      if (copiesVideo) await run([[...before, "-i", inputPath, ...copy, ...after]]);
+      if (options.browserCodecs && unfinished()) {
+        for (const choice of await browserChoices(first, job, options, timeLeft())) {
+          await run(attempts(choice));
+        }
       }
+      if (parts && unfinished()) {
+        // The attempt below reports what is wrong with the input or an option.
+        await joinParts(parts).catch(() => signal?.throwIfAborted());
+      }
+      await run(attempts({ input: [], encoder: options.videoCodec }));
       if (code !== 0) throw failure("transcode", code, tail);
-      return ffmpeg.readFile(outputPath, "binary", { signal });
+      return first.readFile(outputPath, "binary", { signal });
     }),
-    // A stream copy of a mounted file takes over twice as long.
-    { mount: false }
+    // A stream copy of a mounted file takes over twice as long. A part reads
+    // little of it, and every instance would need a copy.
+    { mount: parts !== undefined }
   );
 };
 

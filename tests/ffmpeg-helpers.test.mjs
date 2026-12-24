@@ -161,6 +161,51 @@ describe(genName("helpers"), function () {
     });
   });
 
+  // Lossless, so that a frame that is missing, repeated or late shows.
+  describe("transcode() with several instances", () => {
+    const others = [new FFmpeg(), new FFmpeg()];
+    before(() => Promise.all(others.map((other) => other.load(coreURL ? { coreURL } : {}))));
+    after(() => others.forEach((other) => other.terminate()));
+
+    const frames = async (data) => {
+      await ffmpeg.writeFile("frames-in", data);
+      expect(await ffmpeg.exec(["-i", "frames-in", "-f", "framemd5", "frames.txt"])).to.equal(0);
+      return ffmpeg.readFile("frames.txt", "utf8");
+    };
+
+    for (const [name, format, source] of [
+      ["H.264 with B-frames", "mp4", ["-c:v", "libx264", "-g", "30", "-bf", "2"]],
+      // Open GOPs, and video that starts after the audio.
+      ["HEVC with open GOPs", "mkv", ["-c:v", "libx265", "-x265-params", "keyint=30:open-gop=1:log-level=none"]],
+    ]) {
+      it(`gives the same frames and times as one, for ${name}`, async () => {
+        const path = `source.${format}`;
+        const ret = await ffmpeg.exec([
+          ...(format === "mkv" ? ["-itsoffset", "0.5"] : []),
+          "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=9",
+          "-f", "lavfi", "-i", "sine=duration=9.5",
+          ...source, "-preset", "ultrafast", "-pix_fmt", "yuv420p", path,
+        ]);
+        expect(ret).to.equal(0);
+        const input = await ffmpeg.readFile(path);
+        const options = { format, videoCodec: "libx264", args: ["-qp", "0"] };
+        const used = [];
+        others.forEach((other, i) => other.on("log", () => (used[i] = true)));
+        const progress = [];
+        const joined = await transcode([ffmpeg, ...others], input, {
+          ...options,
+          onProgress: (event) => progress.push(event.progress),
+        });
+        expect(used).to.deep.equal([true, true]);
+        expect(progress.at(-1)).to.equal(1);
+        const whole = await frames(await transcode(ffmpeg, input, options));
+        expect(whole.match(/^0,/gm)).to.have.lengthOf(270);
+        expect(await frames(joined)).to.equal(whole);
+        expect(await leftovers()).to.deep.equal([]);
+      });
+    }
+  });
+
   describe("extractFrames()", () => {
     it("returns png frames", async () => {
       const frames = await extractFrames(ffmpeg, video, { count: 3 });
