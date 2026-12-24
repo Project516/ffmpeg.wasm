@@ -3,6 +3,10 @@
  *
  * WebCodecs callbacks run while C is suspended in wait(). They only fill a
  * queue and never call into wasm.
+ *
+ * Firefox starts a decoder's next chunk, and finishes a copy, only between
+ * tasks of the thread that owns the decoder. On this thread that means only
+ * while C waits, so each decoder gets a worker of its own.
  */
 
 const webcodecs = (() => {
@@ -66,9 +70,176 @@ const webcodecs = (() => {
       rows: Math.ceil(height / sy),
     }));
 
-  function add(codec) {
+  // Runs a VideoDecoder and copies its frames out. It goes into a worker as
+  // source text, so it can only use what it is given. port is the worker's
+  // scope, or a stand-in when there is no worker.
+  function decodeHost(port, planeSizes, formats) {
+    let decoder;
+    let config;
+    let epoch = 0;
+    let received = 0;
+    // In output order; a copy can finish after a later frame's copy.
+    const copies = [];
+    const pool = [];
+
+    const status = () =>
+      port.postMessage({
+        received,
+        queued: decoder.decodeQueueSize + copies.length,
+      });
+    const fail = (e) =>
+      port.postMessage({ error: String(e?.message || e) });
+
+    function send() {
+      while (copies[0]?.data) {
+        const { data, frame } = copies.shift();
+        port.postMessage({ frame, data, epoch }, [data.buffer]);
+      }
+      status();
+    }
+
+    // Copies the frame out at once and closes it, since a decoder stops when
+    // too many of its frames stay open.
+    function output(frame) {
+      const planes = formats[frame.format];
+      if (!planes) {
+        frame.close();
+        fail(`unsupported decoder output format ${frame.format}`);
+        return;
+      }
+      const { width, height } = frame.visibleRect;
+      let size = 0;
+      const layout = planeSizes(planes, width, height).map(
+        ({ stride, rows }) => {
+          const plane = { offset: size, stride };
+          size += stride * rows;
+          return plane;
+        }
+      );
+      const slot = {
+        frame: {
+          timestamp: frame.timestamp,
+          format: frame.format,
+          width,
+          height,
+          fullRange: !!frame.colorSpace?.fullRange,
+          layout,
+        },
+        data: null,
+      };
+      copies.push(slot);
+      let data;
+      let copy;
+      try {
+        const needed = Math.max(size, frame.allocationSize({ layout }));
+        data = pool.pop();
+        if (!data || data.length < needed) data = new Uint8Array(needed);
+        copy = frame.copyTo(data, { layout });
+      } catch (e) {
+        copy = Promise.reject(e);
+      }
+      copy.then(
+        () => {
+          frame.close();
+          slot.data = data;
+          send();
+        },
+        (e) => {
+          frame.close();
+          fail(e);
+        }
+      );
+    }
+
+    port.onmessage = ({ data: message }) => {
+      try {
+        if (message.chunk) {
+          received++;
+          decoder.decode(new EncodedVideoChunk(message.chunk));
+        } else if (message.buffer) {
+          pool.push(message.buffer);
+        } else if (message.config) {
+          config = message.config;
+          decoder = new VideoDecoder({ output, error: fail });
+          decoder.addEventListener("dequeue", status);
+          decoder.configure(config);
+        } else if (message.flush) {
+          const at = epoch;
+          decoder.flush().then(
+            async () => {
+              while (copies.length && at === epoch)
+                await new Promise((resolve) => setTimeout(resolve, 1));
+              status();
+              port.postMessage({ flushed: true, epoch: at });
+            },
+            (e) => {
+              // reset() aborts a flush that is still pending.
+              if (e.name !== "AbortError") fail(e);
+            }
+          );
+        } else if (message.reset) {
+          epoch = message.epoch;
+          copies.length = 0;
+          if (decoder.state !== "closed") {
+            decoder.reset();
+            decoder.configure(config);
+          }
+          status();
+        } else if (message.close) {
+          epoch = -1;
+          if (decoder && decoder.state !== "closed") decoder.close();
+        }
+      } catch (e) {
+        fail(e);
+      }
+    };
+    port.postMessage({ ready: true });
+  }
+
+  // A worker running decodeHost, or the same on this thread where a page does
+  // not allow workers from a blob.
+  async function spawnDecoder(receive) {
+    let url;
+    let worker;
+    let timer;
+    try {
+      url = URL.createObjectURL(
+        new Blob(
+          [`(${decodeHost})(self, ${planeSizes}, ${JSON.stringify(FORMATS)})`],
+          { type: "text/javascript" }
+        )
+      );
+      worker = new Worker(url);
+      await new Promise((resolve, reject) => {
+        worker.onmessage = resolve;
+        worker.onerror = (e) => {
+          e.preventDefault();
+          reject(e);
+        };
+        timer = setTimeout(reject, 5000);
+      });
+      worker.onmessage = ({ data }) => receive(data);
+      worker.onerror = (e) => {
+        e.preventDefault();
+        receive({ error: e.message || "the decoder's worker failed" });
+      };
+      return worker;
+    } catch {
+      worker?.terminate();
+      const port = { postMessage: (message) => receive(message) };
+      decodeHost(port, planeSizes, FORMATS);
+      return {
+        postMessage: (message) => port.onmessage({ data: message }),
+        terminate: () => port.onmessage({ data: { close: true } }),
+      };
+    } finally {
+      clearTimeout(timer);
+      if (url) URL.revokeObjectURL(url);
+    }
+  }
+
+  function add() {
     const state = {
-      codec,
       error: "",
       flushed: false,
       wake: null,
@@ -78,7 +249,6 @@ const webcodecs = (() => {
       state.waitingSince = 0;
       state.wake?.();
     };
-    codec?.addEventListener("dequeue", state.notify);
     const id = nextId++;
     codecs.set(id, state);
     return [id, state];
@@ -93,8 +263,7 @@ const webcodecs = (() => {
     const state = codecs.get(id);
     if (!state) return;
     codecs.delete(id);
-    // An error closes the codec by itself, and closing it twice throws.
-    if (state.codec.state !== "closed") state.codec.close();
+    state.close();
     state.notify();
   }
 
@@ -118,17 +287,12 @@ const webcodecs = (() => {
   }
 
   function flush(id) {
-    const state = codecs.get(id);
-    state.codec.flush().then(
-      () => {
-        state.flushed = true;
-        state.notify();
-      },
-      (e) => {
-        // reset() aborts a flush that is still pending.
-        if (e.name !== "AbortError") fail(state, e);
-      }
-    );
+    codecs.get(id).flush();
+  }
+
+  // Frames handed to the browser that have not come back yet.
+  function pending(id) {
+    return codecs.get(id).pending();
   }
 
   // Encoder
@@ -234,13 +398,15 @@ const webcodecs = (() => {
     primaries,
     transfer,
     matrix,
-    fullRange
+    fullRange,
+    realtime
   ) {
     if (typeof VideoEncoder === "undefined") {
       lastError = "this runtime has no VideoEncoder";
       return -1;
     }
     const config = { codec, width, height, bitrate, framerate };
+    if (realtime) config.latencyMode = "realtime";
     // MP4 and Matroska take length-prefixed H.264 and HEVC with the parameter
     // sets in extradata. Raw streams and MPEG-TS take Annex B.
     const format = globalHeader ? "length" : "annexb";
@@ -282,13 +448,37 @@ const webcodecs = (() => {
         const n = state.output++ - test.reorder;
         const dts =
           n < 0 ? state.inputs[0] + n * state.step : state.inputs[n];
+        // A muxer rejects a packet that is shown before it is decoded.
+        if (dts > pts) {
+          fail(
+            state,
+            "the encoder reordered frames more than its test showed; " +
+              "use a software encoder"
+          );
+          return;
+        }
         packets.push({ data, pts, dts, duration, key: chunk.type === "key" });
         state.notify();
       },
       error: (e) => fail(state, e),
     });
-    const [id, added] = add(encoder);
+    const [id, added] = add();
     state = added;
+    encoder.addEventListener("dequeue", state.notify);
+    state.codec = encoder;
+    state.pending = () => encoder.encodeQueueSize;
+    state.flush = () =>
+      encoder.flush().then(
+        () => {
+          state.flushed = true;
+          state.notify();
+        },
+        (e) => fail(state, e)
+      );
+    // An error closes the codec by itself, and closing it twice throws.
+    state.close = () => {
+      if (encoder.state !== "closed") encoder.close();
+    };
     state.packets = packets;
     state.times = times;
     state.colorSpace = colorSpace;
@@ -388,89 +578,59 @@ const webcodecs = (() => {
       return -1;
     }
 
-    let state;
-    const decoder = new VideoDecoder({
-      output: (frame) => output(state, frame),
-      error: (e) => fail(state, e),
-    });
-    const [id, added] = add(decoder);
-    state = added;
-    state.config = config;
+    const [id, state] = add();
     state.frames = [];
-    state.pool = [];
-    state.copying = 0;
     state.times = new Map();
     state.dts = [];
-    try {
-      decoder.configure(config);
-    } catch (e) {
-      close(id);
-      lastError = String(e?.message || e);
-      return -1;
-    }
+    state.epoch = 0;
+    let sent = 0;
+    let received = 0;
+    let queued = 0;
+    const port = await spawnDecoder((message) => receive(state, message));
+    state.port = port;
+    state.receive = (message) => {
+      received = message.received;
+      queued = message.queued;
+    };
+    state.send = (chunk) => {
+      sent++;
+      port.postMessage({ chunk }, [chunk.data.buffer]);
+    };
+    state.pending = () => sent - received + queued;
+    state.flush = () => port.postMessage({ flush: true });
+    state.close = () => port.terminate();
+    port.postMessage({ config });
     return id;
   }
 
-  // Copies the frame out at once and closes it, since a decoder stops when too
-  // many of its frames stay open.
-  function output(state, frame) {
-    const info = state.times.get(frame.timestamp)?.shift();
-    if (!state.times.get(frame.timestamp)?.length)
-      state.times.delete(frame.timestamp);
-    const planes = FORMATS[frame.format];
-    if (!planes || !info) {
-      frame.close();
-      if (!planes)
-        fail(state, `unsupported decoder output format ${frame.format}`);
+  // What the decoder's host sends.
+  function receive(state, message) {
+    if (message.error !== undefined) {
+      fail(state, message.error);
       return;
     }
-    // In order of output, as FFmpeg expects. Where packets have no pts, as in
-    // AVI, these become the frame times.
-    const dts = state.dts.shift();
-    const { width, height } = frame.visibleRect;
-    let size = 0;
-    const layout = planeSizes(planes, width, height).map(({ stride, rows }) => {
-      const plane = { offset: size, stride };
-      size += stride * rows;
-      return plane;
-    });
-    // In output order; a copy can finish after a later frame's copy.
-    const slot = {
-      ...info,
-      dts,
-      format: frame.format,
-      width,
-      height,
-      fullRange: !!frame.colorSpace?.fullRange,
-      layout,
-      data: null,
-      done: false,
-    };
-    state.frames.push(slot);
-    state.copying++;
-    let copy;
-    try {
-      const needed = Math.max(size, frame.allocationSize({ layout }));
-      slot.data = state.pool.pop();
-      if (!slot.data || slot.data.length < needed)
-        slot.data = new Uint8Array(needed);
-      copy = frame.copyTo(slot.data, { layout });
-    } catch (e) {
-      copy = Promise.reject(e);
+    if (message.received !== undefined) {
+      state.receive(message);
+    } else if (message.epoch !== state.epoch) {
+      return;
+    } else if (message.flushed) {
+      // An error is final, so a flush that outlives one does not end the stream.
+      state.flushed = !state.error;
+    } else {
+      const { timestamp } = message.frame;
+      const info = state.times.get(timestamp)?.shift();
+      if (!state.times.get(timestamp)?.length) state.times.delete(timestamp);
+      // In order of output, as FFmpeg expects. Where packets have no pts, as
+      // in AVI, these become the frame times.
+      if (info)
+        state.frames.push({
+          ...info,
+          ...message.frame,
+          dts: state.dts.shift(),
+          data: message.data,
+        });
     }
-    copy.then(
-      () => {
-        frame.close();
-        slot.done = true;
-        state.copying--;
-        state.notify();
-      },
-      (e) => {
-        frame.close();
-        state.copying--;
-        fail(state, e);
-      }
-    );
+    state.notify();
   }
 
   function decode(id, pointer, size, key, timestamp, pts, dts, duration) {
@@ -481,14 +641,11 @@ const webcodecs = (() => {
     if (same) same.push(info);
     else state.times.set(timestamp, [info]);
     try {
-      // The chunk copies the data, so it can read it out of the heap.
-      state.codec.decode(
-        new EncodedVideoChunk({
-          type: key ? "key" : "delta",
-          timestamp,
-          data: HEAPU8.subarray(pointer, pointer + size),
-        })
-      );
+      state.send({
+        type: key ? "key" : "delta",
+        timestamp,
+        data: HEAPU8.slice(pointer, pointer + size),
+      });
     } catch (e) {
       fail(state, e);
     }
@@ -497,13 +654,11 @@ const webcodecs = (() => {
 
   function reset(id) {
     const state = codecs.get(id);
-    if (state.codec.state === "closed") return;
-    state.codec.reset();
-    state.codec.configure(state.config);
     state.frames.length = 0;
     state.times.clear();
     state.dts.length = 0;
     state.flushed = false;
+    state.port.postMessage({ reset: true, epoch: ++state.epoch });
   }
 
   // planes is [pointer, stride] per plane of the frame being filled.
@@ -526,7 +681,7 @@ const webcodecs = (() => {
         HEAPU8.set(slot.data.subarray(at, at + from), pointer + y * stride);
       }
     });
-    state.pool.push(slot.data);
+    state.port.postMessage({ buffer: slot.data }, [slot.data.buffer]);
   }
 
   return {
@@ -538,6 +693,7 @@ const webcodecs = (() => {
     encode,
     decode,
     reset,
+    pending,
     readFrame,
     formatId: (name) => FORMAT_IDS.indexOf(name),
     get: (id) => codecs.get(id),

@@ -107,6 +107,9 @@ itself.
 - **Quality is lower.** At the same size, a browser encoder looks worse than
   `libx264`. Use it when speed matters more, and raise `-b:v` to make up for
   it.
+- **`-latency realtime`** after an encoder asks the browser for its low delay
+  mode. The default is `quality`. In Firefox it is much faster for VP9 and AV1,
+  at lower quality, and slower for H.264.
 - **Set the bit rate with `-b:v`.** Without it, one is chosen from the size and
   frame rate. `-crf` and `-preset` do nothing.
 - **Support differs between browsers and machines.** HEVC in particular is
@@ -122,6 +125,9 @@ itself.
   picture. Leave out the `-c:v` before `-i` for those. `transcode()` with
   [`browserCodecs`](/docs/getting-started/usage#browser-codecs) does that by
   itself.
+- **The decoder runs in a worker** made from a `blob:` URL. Where a page's
+  Content Security Policy forbids that, it decodes on the core's own thread,
+  which is slower.
 - **Node.js has no WebCodecs,** and the other cores do not have these codecs.
 
 ## Multithread core {#multithread-core}

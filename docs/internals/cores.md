@@ -34,6 +34,12 @@ only, because waiting for them has to suspend the wasm stack.
   command at its timeout.
 - The wait is a real task, unlike a thread switch. Messages to the worker are
   handled during it.
+- Firefox moves a decoder on only between tasks of the thread that owns it, so
+  on the core's thread it stalls while wasm runs. Each decoder therefore has a
+  worker. Its source is the text of a function, so that the core stays one
+  file, and the same function runs in the core's thread where a `blob:` worker
+  is not allowed. Encoders do not need this: theirs ran only a little faster in
+  a worker.
 - A browser decoder is closed after an error. fftools would go on asking it
   for frames, so the patch makes any error from these decoders end the command.
 - Browsers drop or guess colour tags. FFmpeg's metadata filters write them into
