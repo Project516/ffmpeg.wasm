@@ -44,6 +44,10 @@ CONF_FLAGS=(
   # (see build/patches/n9).
   --stdc=gnu17
 )
+# Waiting for a browser codec needs JSPI.
+if [ -n "${FFMPEG_JSPI:-}" ]; then
+  CONF_FLAGS+=(--enable-webcodecs)
+fi
 
 emconfigure ./configure "${CONF_FLAGS[@]}" $@ || { cat ffbuild/config.log; exit 1; }
 # Both cores link FFmpeg n9's own patched fftools sources (build/patches/n9).

@@ -117,6 +117,8 @@ function runCommand(fn, args) {
   let argvPtr = 0;
   const cleanUp = () => {
     running = false;
+    // Browser codecs outlive a command that ended without closing them.
+    Module["webcodecs"]?.closeAll();
     if (argvPtr) freeArgs(argc, argvPtr);
     stackRestore(sp);
   };

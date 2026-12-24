@@ -68,6 +68,7 @@ if [ -n "${FFMPEG_JSPI:-}" ]; then
     # suspend JS frames". No thread switch can cross them either way.
     -sASYNCIFY_IGNORE_INDIRECT
     -DPFIBER_JSPI
+    --pre-js src/webcodecs/webcodecs.js
   )
 else
   PTHREAD_FIBER_SWITCH_FLAGS=(

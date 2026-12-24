@@ -221,11 +221,13 @@ FROM emsdk-base AS ffmpeg-base
 # docs/internals/simd.md.
 COPY build/patches /src-patches
 COPY src/hevc-wasm /src-hevc
+COPY src/webcodecs/webcodecs.c /src-webcodecs/
 RUN if [ -n "$FFMPEG_MT" ]; then FFMPEG_VERSION="$FFMPEG_VERSION_MT"; FFMPEG_COMMIT="$FFMPEG_COMMIT_MT"; else FFMPEG_VERSION="$FFMPEG_VERSION_ST"; FFMPEG_COMMIT="$FFMPEG_COMMIT_ST"; fi && \
     git clone --depth 1 --branch "$FFMPEG_VERSION" https://github.com/FFmpeg/FFmpeg.git /src && \
     cd /src && test "$(git rev-parse HEAD)" = "$FFMPEG_COMMIT" && \
-    for p in fftools-wasm wasm-msa wasm-swscale-vertical wasm-swscale wasm-transpose wasm-hevc; do patch -p1 < /src-patches/n9/$p.patch || exit 1; done && \
-    cp /src-hevc/* libavcodec/wasm/hevc/
+    for p in fftools-wasm wasm-msa wasm-swscale-vertical wasm-swscale wasm-transpose wasm-hevc wasm-webcodecs; do patch -p1 < /src-patches/n9/$p.patch || exit 1; done && \
+    cp /src-hevc/* libavcodec/wasm/hevc/ && \
+    cp /src-webcodecs/webcodecs.c libavcodec/wasm/
 COPY --from=x264-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=x265-builder $INSTALL_DIR $INSTALL_DIR
 COPY --from=libvpx-builder $INSTALL_DIR $INSTALL_DIR
@@ -247,6 +249,10 @@ COPY --from=dav1d-builder $INSTALL_DIR $INSTALL_DIR
 # what the core links.
 FROM ffmpeg-base AS ffmpeg-builder
 ARG PRESET=full
+# Only the JSPI core has the WebCodecs codecs. Declared here, not in
+# emsdk-base, so the opt-in JSPI build reuses the st build's library layers.
+ARG FFMPEG_JSPI
+ENV FFMPEG_JSPI=$FFMPEG_JSPI
 COPY src/msa /msa
 COPY build/presets/${PRESET}.env /src/preset.env
 COPY build/ffmpeg.sh /src/build.sh
@@ -254,12 +260,9 @@ RUN . /src/preset.env && bash -x /src/build.sh $FFMPEG_FLAGS
 
 # Build ffmpeg.wasm
 FROM ffmpeg-builder AS ffmpeg-wasm-builder
-# Declared here, not in emsdk-base, so the opt-in JSPI build reuses the st
-# build's cached library and FFmpeg layers.
-ARG FFMPEG_JSPI
-ENV FFMPEG_JSPI=$FFMPEG_JSPI
 COPY src/bind /src/src/bind
 COPY src/pthread-fiber /src/src/pthread-fiber
+COPY src/webcodecs/webcodecs.js /src/src/webcodecs/webcodecs.js
 COPY build/ffmpeg-wasm.sh build.sh
 # A classic worker that loads the UMD core with importScripts() has the
 # wrapper worker as self.location, and pthreads would spawn that script. Point
