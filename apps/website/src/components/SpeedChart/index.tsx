@@ -42,7 +42,7 @@ export default function SpeedChart({ caption, after, cores }: Props) {
     <figure className={styles.chart}>
       <figcaption className={styles.caption}>{caption}</figcaption>
       <div className={styles.controls}>
-        <div className={styles.cores} role="group" aria-label="Core">
+        <div className={styles.cores} role="group" aria-label="Results for">
           {cores.map(({ label }, i) => (
             <button
               key={label}
