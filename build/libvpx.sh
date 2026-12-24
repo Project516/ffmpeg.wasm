@@ -29,6 +29,10 @@ RTCD_OPTIONS += --disable-neon_dotprod --disable-neon_i8mm --disable-sve --disab
 MK
 sed -i -E 's/^#define (HAVE_NEON|VPX_ARCH_AARCH64) 0/#define \1 1/' vpx_config.h
 grep -q '^#define HAVE_NEON 1' vpx_config.h
+# The hottest kernels are written for WebAssembly instead, see src/vpx-wasm.
+cp /vpx-wasm/convolve8.c vpx_dsp/arm/vpx_convolve8_neon.c
+cp /vpx-wasm/quantize.c vpx_dsp/arm/quantize_neon.c
+cp /vpx-wasm/fdct8x8.c vpx_dsp/arm/fdct8x8_neon.c
 # This file takes AArch64 to mean 8-byte pointers. WebAssembly's are 4 bytes.
 sed -i 's/^#if VPX_ARCH_AARCH64/#if defined(__LP64__)/' vp9/encoder/arm/neon/vp9_diamond_search_sad_neon.c
 grep -q '^#if defined(__LP64__)' vp9/encoder/arm/neon/vp9_diamond_search_sad_neon.c

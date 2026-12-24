@@ -8,7 +8,11 @@ its hot functions:
 
 - **x264**: its MIPS MSA kernels, through `src/msa/msa.h`. x264 has no other
   complete intrinsics set.
-- **libvpx**: its AArch64 NEON kernels, through Emscripten's `arm_neon.h`.
+- **libvpx**: its AArch64 NEON kernels, through Emscripten's `arm_neon.h`. The
+  kernels VP9 encoding spends the most time in are written for this project in
+  `src/vpx-wasm`, because the translation costs too much there: NEON's lane
+  multiplies, saturating narrows and high-half multiplies each become several
+  instructions. `build/libvpx.sh` puts those files in place of libvpx's.
 - **FFmpeg**: its own WebAssembly code where it exists, and its MIPS MSA
   kernels for the components listed in `build/patches/n9/wasm-msa.patch`. For
   HEVC, which phones record, `src/hevc-wasm` adds motion compensation,
@@ -56,6 +60,10 @@ its hot functions:
   wrapper that turns them on per CPU flag into the function table.
 - FFmpeg's `configure` turns a library's encoders off without an error when
   they fail to link. Check that they are in the built core.
+- `checkasm` does not exist for libvpx. Build its `test_libvpx` for WebAssembly
+  (`--enable-unit-tests`, run in Node) to compare the kernels with C. Its
+  `test/init_vpx_test.cc` detects CPU features under `VPX_ARCH_AARCH64`, which
+  does not compile here, so disable that block.
 - libvpx's dispatch generator assumes the newest Arm extensions unless each is
   disabled, which `build/libvpx.sh` does.
 
