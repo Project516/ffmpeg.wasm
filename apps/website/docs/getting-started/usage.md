@@ -138,6 +138,9 @@ What to know:
 - Put other FFmpeg options in `args` for `transcode()`. Every helper accepts
   `timeout` and `signal`, like `exec()`. For `probe()` they stop the command from
   0.22.0.
+- `transcode()` writes 8-bit 4:2:0 H.264 from 0.23.0, because many players take
+  nothing else. HDR video loses some precision. Set `-pix_fmt` in `args` to
+  choose another format.
 - A `Uint8Array` input is copied, so yours stays intact.
 - A `file:` URL input needs a current Node.js.
 

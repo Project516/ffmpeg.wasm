@@ -259,6 +259,40 @@ describe("[helpers] transcode()", () => {
     expect(resampled.args.join(" ")).to.include("-c:v copy").and.to.not.include("-c:a copy");
   });
 
+  it("asks for H.264 that players take, unless args choose", async () => {
+    const pixels = async (options) => {
+      const { args } = await run(options);
+      return args.includes("-pix_fmt") ? args[args.lastIndexOf("-pix_fmt") + 1] : null;
+    };
+    for (const options of [{ format: "mp4" }, { format: "MKV" }, { format: "avi", videoCodec: "libx264" }]) {
+      expect(await pixels(options)).to.equal("yuv420p");
+    }
+    for (const options of [
+      { format: "webm" },
+      { format: "mp3" },
+      { format: "mp4", videoCodec: "libx265" },
+      { format: "mp4", noVideo: true },
+      { format: "mkv", copyStreams: true },
+      { format: "mp4", args: ["-c:v", "libx265"] },
+      { format: "mp4", args: ["-c", "copy"] },
+      { format: "mp4", args: ["-profile:v", "high10"] },
+    ]) {
+      expect(await pixels(options)).to.equal(null);
+    }
+    expect(await pixels({ format: "mp4", args: ["-pix_fmt", "yuv444p"] })).to.equal("yuv444p");
+  });
+
+  it("keeps the input's pixel format when H.264 for players fails", async () => {
+    const ffmpeg = new FakeFFmpeg();
+    ffmpeg.onRun = (args) => {
+      if (args.includes("yuv420p")) return 1;
+      ffmpeg.files.set(outputOf(args), bytes(7));
+      return 0;
+    };
+    expect(await transcode(ffmpeg, bytes(1), { format: "mp4" })).to.deep.equal(bytes(7));
+    expect(ffmpeg.execs).to.have.lengthOf(2);
+  });
+
   it("encodes when the container cannot hold the copied streams", async () => {
     const ffmpeg = new FakeFFmpeg();
     ffmpeg.onRun = (args) => {
@@ -384,7 +418,7 @@ describe("[helpers] transcode()", () => {
         args: ["-crf", "20", "-movflags", "+faststart"],
       });
       const [[one, join], [two], [three]] = commands(pool);
-      const video = "-map 0:v:0 -c:v libx264 -vf scale=640:-2 -crf 20";
+      const video = "-map 0:v:0 -c:v libx264 -pix_fmt yuv420p -vf scale=640:-2 -crf 20";
       expect(one).to.match(/^-ss 0\.100000 -t 3\.400000 -i \S+ /).and.to.include(video);
       expect(two).to.match(/^-ss 3\.500000 -t 3\.500000 -i \S+ /).and.to.include(video);
       expect(three).to.match(/^-ss 7\.000000 -i \S+ /).and.to.include(video);

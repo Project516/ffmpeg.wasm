@@ -133,6 +133,26 @@ describe(genName("helpers"), function () {
       expect(videoStream(info).codec_name).to.equal("vp9");
     });
 
+    it("writes 8-bit 4:2:0 H.264 where the size allows it", async () => {
+      const convert = async (size, pixels, options) => {
+        const ret = await ffmpeg.exec([
+          "-f", "lavfi", "-i", `testsrc2=size=${size}:rate=10:duration=1,format=${pixels},setparams=color_trc=arib-std-b67`,
+          "-c:v", "ffv1", "source.mkv",
+        ]);
+        expect(ret).to.equal(0);
+        const out = await transcode(ffmpeg, await ffmpeg.readFile("source.mkv"), { format: "mp4", ...options });
+        return videoStream(await probe(ffmpeg, out));
+      };
+      const hdr = await convert("64x64", "yuv420p10le");
+      expect(hdr.pix_fmt).to.equal("yuv420p");
+      expect(hdr.color_transfer).to.equal("arib-std-b67");
+      expect((await convert("64x64", "yuv444p")).pix_fmt).to.equal("yuv420p");
+      const odd = await convert("63x63", "yuv444p");
+      expect([odd.width, odd.height, odd.pix_fmt]).to.deep.equal([63, 63, "yuv444p"]);
+      const kept = await convert("64x64", "yuv420p10le", { args: ["-pix_fmt", "yuv420p10le"] });
+      expect(kept.pix_fmt).to.equal("yuv420p10le");
+    });
+
     it("rejects an unknown encoder with ffmpeg's message", async () => {
       let error;
       try {
