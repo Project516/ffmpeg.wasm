@@ -1,0 +1,127 @@
+diff --git a/libavcodec/h264chroma.c b/libavcodec/h264chroma.c
+index 37ec09d..334d317 100644
+--- a/libavcodec/h264chroma.c
++++ b/libavcodec/h264chroma.c
+@@ -19,6 +19,9 @@
+ #include "config.h"
+ #include "libavutil/attributes.h"
+ #include "h264chroma.h"
++#if ARCH_WASM
++#include "wasm/mc/mc.h"
++#endif
+ 
+ #define BIT_DEPTH 8
+ #define MC2_STATIC
+@@ -63,4 +66,7 @@ av_cold void ff_h264chroma_init(H264ChromaContext *c, int bit_depth)
+ #elif ARCH_RISCV
+     ff_h264chroma_init_riscv(c, bit_depth);
+ #endif
++#if ARCH_WASM && HAVE_SIMD128
++    ff_h264chroma_init_wasm(c, bit_depth);
++#endif
+ }
+diff --git a/libavcodec/h264dsp.c b/libavcodec/h264dsp.c
+index 849bf9b..deb03ec 100644
+--- a/libavcodec/h264dsp.c
++++ b/libavcodec/h264dsp.c
+@@ -31,6 +31,9 @@
+ #include "libavutil/avassert.h"
+ 
+ #include "h264dsp.h"
++#if ARCH_WASM
++#include "wasm/mc/mc.h"
++#endif
+ #include "h264idct.h"
+ #include "startcode.h"
+ #include "libavutil/common.h"
+@@ -167,4 +170,7 @@ av_cold void ff_h264dsp_init(H264DSPContext *c, const int bit_depth,
+ #elif ARCH_LOONGARCH
+     ff_h264dsp_init_loongarch(c, bit_depth, chroma_format_idc);
+ #endif
++#if ARCH_WASM && HAVE_SIMD128
++    ff_h264dsp_init_wasm(c, bit_depth);
++#endif
+ }
+diff --git a/libavcodec/h264qpel.c b/libavcodec/h264qpel.c
+index cf49c35..68c77f0 100644
+--- a/libavcodec/h264qpel.c
++++ b/libavcodec/h264qpel.c
+@@ -22,6 +22,9 @@
+ #include "libavutil/attributes.h"
+ #include "libavutil/common.h"
+ #include "h264qpel.h"
++#if ARCH_WASM
++#include "wasm/mc/mc.h"
++#endif
+ 
+ #define pixeltmp int16_t
+ #define BIT_DEPTH 8
+@@ -117,4 +120,7 @@ av_cold void ff_h264qpel_init(H264QpelContext *c, int bit_depth)
+ #elif ARCH_LOONGARCH64
+     ff_h264qpel_init_loongarch(c, bit_depth);
+ #endif
++#if ARCH_WASM && HAVE_SIMD128
++    ff_h264qpel_init_wasm(c, bit_depth);
++#endif
+ }
+diff --git a/libavcodec/vp8dsp.c b/libavcodec/vp8dsp.c
+index d992ada..7a97f92 100644
+--- a/libavcodec/vp8dsp.c
++++ b/libavcodec/vp8dsp.c
+@@ -32,6 +32,9 @@
+ 
+ #include "mathops.h"
+ #include "vp8dsp.h"
++#if ARCH_WASM
++#include "wasm/mc/mc.h"
++#endif
+ 
+ #define MK_IDCT_DC_ADD4_C(name)                                               \
+ static void name ## _idct_dc_add4uv_c(uint8_t *dst, int16_t block[4][16],     \
+@@ -685,6 +688,9 @@ av_cold void ff_vp78dsp_init(VP8DSPContext *dsp)
+ #elif ARCH_X86 && HAVE_X86ASM
+     ff_vp78dsp_init_x86(dsp);
+ #endif
++#if ARCH_WASM && HAVE_SIMD128
++    ff_vp8dsp_init_wasm(dsp);
++#endif
+ }
+ 
+ #if CONFIG_VP7_DECODER
+diff --git a/libavcodec/vp9dsp.c b/libavcodec/vp9dsp.c
+index ec1ce26..ede3c0c 100644
+--- a/libavcodec/vp9dsp.c
++++ b/libavcodec/vp9dsp.c
+@@ -28,6 +28,9 @@
+ #include "libavutil/mem_internal.h"
+ 
+ #include "vp9dsp.h"
++#if ARCH_WASM
++#include "wasm/mc/mc.h"
++#endif
+ 
+ const DECLARE_ALIGNED(16, int16_t, ff_vp9_subpel_filters)[3][16][8] = {
+     [FILTER_8TAP_REGULAR] = {
+@@ -109,4 +112,7 @@ av_cold void ff_vp9dsp_init(VP9DSPContext *dsp, int bpp, int bitexact)
+ #elif ARCH_LOONGARCH
+     ff_vp9dsp_init_loongarch(dsp, bpp);
+ #endif
++#if ARCH_WASM && HAVE_SIMD128
++    ff_vp9dsp_init_wasm(dsp, bpp);
++#endif
+ }
+diff --git a/libavcodec/wasm/Makefile b/libavcodec/wasm/Makefile
+index 4cae7a0..ce12c3a 100644
+--- a/libavcodec/wasm/Makefile
++++ b/libavcodec/wasm/Makefile
+@@ -26,3 +26,10 @@ MSA-OBJS-$(CONFIG_VP8_DECODER)     += mips/vp8_idct_msa.o              \
+ MSA-OBJS-$(CONFIG_VP9_DECODER)     += mips/vp9_idct_msa.o              \
+                                       mips/vp9_intra_msa.o             \
+                                       mips/vp9_lpf_msa.o
++
++# Motion compensation and weighting written for WebAssembly, from src/mc-wasm.
++SIMD128-OBJS-$(CONFIG_H264CHROMA)  += wasm/mc/h264chroma.o
++SIMD128-OBJS-$(CONFIG_H264DSP)     += wasm/mc/h264weight.o
++SIMD128-OBJS-$(CONFIG_H264QPEL)    += wasm/mc/h264qpel.o
++SIMD128-OBJS-$(CONFIG_VP8DSP)      += wasm/mc/vp8mc.o
++SIMD128-OBJS-$(CONFIG_VP9_DECODER) += wasm/mc/vp9mc.o
