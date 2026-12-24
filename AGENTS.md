@@ -116,6 +116,8 @@ Most code changes need no doc change. Agents can read the code.
   link. `src/bind`: JS glue passed to emcc.
 - `src/msa`: MIPS MSA intrinsics on WebAssembly SIMD. See
   [simd.md](docs/internals/simd.md).
+- `src/vpx-wasm`: WebAssembly SIMD kernels for libvpx's VP9 encoder, copied
+  over libvpx's NEON files by `build/libvpx.sh`.
 - `src/dav1d-wasm`: WebAssembly SIMD kernels for dav1d, hooked in by
   `build/patches/dav1d`.
 - `src/hevc-wasm`: WebAssembly SIMD kernels for FFmpeg's HEVC decoder, hooked

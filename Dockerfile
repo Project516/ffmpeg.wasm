@@ -63,6 +63,7 @@ FROM emsdk-base AS libvpx-builder
 ENV LIBVPX_BRANCH=v1.17.0
 ENV LIBVPX_COMMIT=6df3ec34557879fff673706f4a1d9fbd0f3a6f0e
 ADD https://github.com/webmproject/libvpx.git#$LIBVPX_COMMIT /src
+COPY src/vpx-wasm /vpx-wasm
 COPY build/libvpx.sh /src/build.sh
 RUN bash -x /src/build.sh
 
