@@ -41,17 +41,6 @@
      ff_blockdsp_init_mips(c);
  #endif
  }
---- a/libavcodec/h264chroma.c
-+++ b/libavcodec/h264chroma.c
-@@ -56,7 +56,7 @@
-     ff_h264chroma_init_ppc(c, bit_depth);
- #elif ARCH_X86 && HAVE_X86ASM
-     ff_h264chroma_init_x86(c, bit_depth);
--#elif ARCH_MIPS
-+#elif ARCH_MIPS || ARCH_WASM
-     ff_h264chroma_init_mips(c, bit_depth);
- #elif ARCH_LOONGARCH64
-     ff_h264chroma_init_loongarch(c, bit_depth);
 --- a/libavcodec/h264dsp.c
 +++ b/libavcodec/h264dsp.c
 @@ -162,7 +162,7 @@
@@ -74,17 +63,6 @@
      ff_h264_pred_init_mips(h, codec_id, bit_depth, chroma_format_idc);
  #elif ARCH_LOONGARCH
      ff_h264_pred_init_loongarch(h, codec_id, bit_depth, chroma_format_idc);
---- a/libavcodec/h264qpel.c
-+++ b/libavcodec/h264qpel.c
-@@ -112,7 +112,7 @@
-     ff_h264qpel_init_riscv(c, bit_depth);
- #elif ARCH_X86 && HAVE_X86ASM
-     ff_h264qpel_init_x86(c, bit_depth);
--#elif ARCH_MIPS
-+#elif ARCH_MIPS || ARCH_WASM
-     ff_h264qpel_init_mips(c, bit_depth);
- #elif ARCH_LOONGARCH64
-     ff_h264qpel_init_loongarch(c, bit_depth);
 --- a/libavcodec/idctdsp.c
 +++ b/libavcodec/idctdsp.c
 @@ -303,7 +303,7 @@
@@ -205,15 +183,13 @@
      ff_vp9dsp_init_loongarch(dsp, bpp);
 --- a/libavcodec/wasm/Makefile
 +++ b/libavcodec/wasm/Makefile
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,28 @@
 +# MIPS MSA kernels, built for WebAssembly through src/msa/msa.h. Only kernels
 +# that match the C code in checkasm are here. HEVC motion compensation and
 +# intra prediction, and hpeldsp, do not.
 +OBJS-$(CONFIG_BLOCKDSP)          += mips/blockdsp_init_mips.o
-+OBJS-$(CONFIG_H264CHROMA)        += mips/h264chroma_init_mips.o
 +OBJS-$(CONFIG_H264DSP)           += mips/h264dsp_init_mips.o
 +OBJS-$(CONFIG_H264PRED)          += mips/h264pred_init_mips.o
-+OBJS-$(CONFIG_H264QPEL)          += mips/h264qpel_init_mips.o
 +OBJS-$(CONFIG_IDCTDSP)           += mips/idctdsp_init_mips.o
 +OBJS-$(CONFIG_ME_CMP)            += mips/me_cmp_init_mips.o
 +OBJS-$(CONFIG_MPEGVIDEOENCDSP)   += mips/mpegvideoencdsp_init_mips.o
@@ -222,24 +198,20 @@
 +OBJS-$(CONFIG_VP9_DECODER)       += mips/vp9dsp_init_mips.o
 +
 +MSA-OBJS-$(CONFIG_BLOCKDSP)        += mips/blockdsp_msa.o
-+MSA-OBJS-$(CONFIG_H264CHROMA)      += mips/h264chroma_msa.o
 +MSA-OBJS-$(CONFIG_H264DSP)         += mips/h264dsp_msa.o               \
 +                                      mips/h264idct_msa.o              \
 +                                      mips/h264_deblock_msa.o
 +MSA-OBJS-$(CONFIG_H264PRED)        += mips/h264pred_msa.o
-+MSA-OBJS-$(CONFIG_H264QPEL)        += mips/h264qpel_msa.o
 +MSA-OBJS-$(CONFIG_IDCTDSP)         += mips/idctdsp_msa.o               \
 +                                      mips/simple_idct_msa.o
 +MSA-OBJS-$(CONFIG_ME_CMP)          += mips/me_cmp_msa.o
 +MSA-OBJS-$(CONFIG_MPEGVIDEOENCDSP) += mips/mpegvideoencdsp_msa.o
 +MSA-OBJS-$(CONFIG_PIXBLOCKDSP)     += mips/pixblockdsp_msa.o
 +MSA-OBJS-$(CONFIG_VP8_DECODER)     += mips/vp8_idct_msa.o              \
-+                                      mips/vp8_lpf_msa.o               \
-+                                      mips/vp8_mc_msa.o
++                                      mips/vp8_lpf_msa.o
 +MSA-OBJS-$(CONFIG_VP9_DECODER)     += mips/vp9_idct_msa.o              \
 +                                      mips/vp9_intra_msa.o             \
-+                                      mips/vp9_lpf_msa.o               \
-+                                      mips/vp9_mc_msa.o
++                                      mips/vp9_lpf_msa.o
 --- a/libavutil/mips/generic_macros_msa.h
 +++ b/libavutil/mips/generic_macros_msa.h
 @@ -44,7 +44,9 @@
@@ -276,3 +248,93 @@
  #endif
      { NULL }
  };
+diff --git a/libavcodec/mips/h264dsp_init_mips.c b/libavcodec/mips/h264dsp_init_mips.c
+index 4d8c3a7..b3b4194 100644
+--- a/libavcodec/mips/h264dsp_init_mips.c
++++ b/libavcodec/mips/h264dsp_init_mips.c
+@@ -76,24 +76,12 @@ av_cold void ff_h264dsp_init_mips(H264DSPContext *c, const int bit_depth,
+             c->loop_filter_strength = ff_h264_loop_filter_strength_msa;
+         if (bit_depth == 8) {
+             c->v_loop_filter_luma = ff_h264_v_lpf_luma_inter_msa;
+-            c->h_loop_filter_luma = ff_h264_h_lpf_luma_inter_msa;
+-            c->h_loop_filter_luma_mbaff =
+-                ff_h264_h_loop_filter_luma_mbaff_msa;
+             c->v_loop_filter_luma_intra = ff_h264_v_lpf_luma_intra_msa;
+             c->h_loop_filter_luma_intra = ff_h264_h_lpf_luma_intra_msa;
+-            c->h_loop_filter_luma_mbaff_intra =
+-                ff_h264_h_loop_filter_luma_mbaff_intra_msa;
+             c->v_loop_filter_chroma = ff_h264_v_lpf_chroma_inter_msa;
+ 
+             if (chroma_format_idc <= 1)
+                 c->h_loop_filter_chroma = ff_h264_h_lpf_chroma_inter_msa;
+-            else
+-                c->h_loop_filter_chroma =
+-                    ff_h264_h_loop_filter_chroma422_msa;
+-
+-            if (chroma_format_idc > 1)
+-                c->h_loop_filter_chroma_mbaff =
+-                    ff_h264_h_loop_filter_chroma422_mbaff_msa;
+ 
+             c->v_loop_filter_chroma_intra =
+                 ff_h264_v_lpf_chroma_intra_msa;
+@@ -102,14 +90,7 @@ av_cold void ff_h264dsp_init_mips(H264DSPContext *c, const int bit_depth,
+                 c->h_loop_filter_chroma_intra =
+                     ff_h264_h_lpf_chroma_intra_msa;
+ 
+-            /* Weighted MC */
+-            c->weight_pixels_tab[0] = ff_weight_h264_pixels16_8_msa;
+-            c->weight_pixels_tab[1] = ff_weight_h264_pixels8_8_msa;
+-            c->weight_pixels_tab[2] = ff_weight_h264_pixels4_8_msa;
+-
+-            c->biweight_pixels_tab[0] = ff_biweight_h264_pixels16_8_msa;
+-            c->biweight_pixels_tab[1] = ff_biweight_h264_pixels8_8_msa;
+-            c->biweight_pixels_tab[2] = ff_biweight_h264_pixels4_8_msa;
++            /* Deblocking that is slower here than the C code is left out. */
+ 
+             c->idct_add = ff_h264_idct_add_msa;
+             c->idct8_add = ff_h264_idct8_addblk_msa;
+diff --git a/libavcodec/mips/vp8dsp_init_mips.c b/libavcodec/mips/vp8dsp_init_mips.c
+index 92d8c79..3ef06b7 100644
+--- a/libavcodec/mips/vp8dsp_init_mips.c
++++ b/libavcodec/mips/vp8dsp_init_mips.c
+@@ -163,20 +163,6 @@ av_cold void ff_vp8dsp_init_mips(VP8DSPContext *dsp)
+     if (have_msa(cpu_flags)) {
+         dsp->vp8_luma_dc_wht = ff_vp8_luma_dc_wht_msa;
+         dsp->vp8_idct_add = ff_vp8_idct_add_msa;
+-        dsp->vp8_idct_dc_add = ff_vp8_idct_dc_add_msa;
+-        dsp->vp8_idct_dc_add4y = ff_vp8_idct_dc_add4y_msa;
+-        dsp->vp8_idct_dc_add4uv = ff_vp8_idct_dc_add4uv_msa;
+-
+-        VP8_MC_MIPS_FUNC(0, 16);
+-        VP8_MC_MIPS_FUNC(1, 8);
+-        VP8_MC_MIPS_FUNC(2, 4);
+-
+-        VP8_BILINEAR_MC_MIPS_FUNC(0, 16);
+-        VP8_BILINEAR_MC_MIPS_FUNC(1, 8);
+-        VP8_BILINEAR_MC_MIPS_FUNC(2, 4);
+-
+-        VP8_MC_MIPS_COPY(0, 16);
+-        VP8_MC_MIPS_COPY(1, 8);
+ 
+         dsp->vp8_v_loop_filter16y = ff_vp8_v_loop_filter16_msa;
+         dsp->vp8_h_loop_filter16y = ff_vp8_h_loop_filter16_msa;
+diff --git a/libavcodec/mips/vp9dsp_init_mips.c b/libavcodec/mips/vp9dsp_init_mips.c
+index 27c8ec9..dcf42f3 100644
+--- a/libavcodec/mips/vp9dsp_init_mips.c
++++ b/libavcodec/mips/vp9dsp_init_mips.c
+@@ -147,7 +147,6 @@ static av_cold void vp9dsp_loopfilter_init_msa(VP9DSPContext *dsp, int bpp)
+         dsp->loop_filter_8[2][0] = ff_loop_filter_h_16_8_msa;
+         dsp->loop_filter_8[2][1] = ff_loop_filter_v_16_8_msa;
+ 
+-        dsp->loop_filter_16[0] = ff_loop_filter_h_16_16_msa;
+         dsp->loop_filter_16[1] = ff_loop_filter_v_16_16_msa;
+ 
+         dsp->loop_filter_mix2[0][0][0] = ff_loop_filter_h_44_16_msa;
+@@ -165,7 +164,6 @@ static av_cold void vp9dsp_init_msa(VP9DSPContext *dsp, int bpp)
+ {
+     vp9dsp_intrapred_init_msa(dsp, bpp);
+     vp9dsp_itxfm_init_msa(dsp, bpp);
+-    vp9dsp_mc_init_msa(dsp, bpp);
+     vp9dsp_loopfilter_init_msa(dsp, bpp);
+ }
+ #endif  // #if HAVE_MSA

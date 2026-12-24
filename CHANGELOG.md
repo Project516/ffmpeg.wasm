@@ -16,6 +16,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Encoding H.264 with `libx264` takes about 17 percent less time at the default preset, and 2 to 24 percent less at others. The output is the same.
 - The multithread core starts faster and uses less memory in Node.js: it starts
   4 threads instead of 32, and adds more when a command needs them.
+- Decoding takes less time: about 8 to 24 percent for H.264, 15 percent or more for VP8 and 2 to 9 percent for VP9. The output is the same, except that 4:2:2 H.264, which decoded wrong, now matches native FFmpeg.
 
 ## 0.22.0
 
