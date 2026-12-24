@@ -57,6 +57,7 @@ const coreMB = (core: "core" | "core-jspi") =>
 
 export default function TurnInto(): React.JSX.Element {
   const engine = useRef<Engine | null>(null);
+  const unmount = useRef<AbortController | null>(null);
   const [selected, setSelected] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [state, setState] = useState<State>({ status: "idle" });
@@ -65,7 +66,14 @@ export default function TurnInto(): React.JSX.Element {
   const job = JOBS[selected];
   const busy = state.status === "loading" || state.status === "running";
 
-  useEffect(() => () => engine.current?.reset(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    unmount.current = controller;
+    return () => {
+      controller.abort();
+      engine.current?.reset();
+    };
+  }, []);
   useEffect(
     () => () => {
       if (state.status === "done") state.urls.forEach(URL.revokeObjectURL);
@@ -77,6 +85,7 @@ export default function TurnInto(): React.JSX.Element {
     if (busy) return;
     engine.current ??= new Engine();
     const current = engine.current;
+    const { signal } = unmount.current;
     setState({ status: "loading", progress: 0 });
     let failure = "Could not download FFmpeg. Check your connection and try again.";
     try {
@@ -88,7 +97,7 @@ export default function TurnInto(): React.JSX.Element {
       if (!input) {
         failure =
           "Could not download the sample video. Check your connection and try again.";
-        const response = await fetch(sample);
+        const response = await fetch(sample, { signal });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         input = new File([await response.blob()], "sample.webm");
       }
@@ -108,16 +117,22 @@ export default function TurnInto(): React.JSX.Element {
                   }),
               }),
             ];
+      if (signal.aborted) return;
       const seconds = (performance.now() - start) / 1000;
       const bytes = outputs.reduce((sum, { byteLength }) => sum + byteLength, 0);
+      const made =
+        "frames" in job
+          ? `${outputs.length} still${outputs.length === 1 ? "" : "s"}`
+          : job.label;
       setState({
         status: "done",
         urls: outputs.map((data) =>
           URL.createObjectURL(new Blob([data as BlobPart], { type: job.type }))
         ),
-        summary: `Made ${job.label} in ${seconds.toFixed(1)} seconds. ${formatBytes(input.size)} in, ${formatBytes(bytes)} out, nothing uploaded.`,
+        summary: `Made ${made} in ${seconds.toFixed(1)} seconds. ${formatBytes(input.size)} in, ${formatBytes(bytes)} out, nothing uploaded.`,
       });
     } catch (error) {
+      if (signal.aborted) return;
       console.error(error);
       setState({ status: "error", message: failure });
     }

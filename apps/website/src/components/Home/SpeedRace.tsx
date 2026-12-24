@@ -30,6 +30,7 @@ export default function SpeedRace(): React.JSX.Element {
       times.forEach((time, i) => {
         time.textContent = format(Math.min(STILL_AT, LANES[i].seconds));
       });
+      setRunning(false);
       return;
     }
     setRunning(true);
@@ -46,6 +47,13 @@ export default function SpeedRace(): React.JSX.Element {
     }, 100);
     return () => clearInterval(timer);
   }, [round]);
+
+  useEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const restart = () => setRound((n) => n + 1);
+    motion.addEventListener("change", restart);
+    return () => motion.removeEventListener("change", restart);
+  }, []);
 
   const skip = () =>
     race.current

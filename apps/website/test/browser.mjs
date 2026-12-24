@@ -15,13 +15,14 @@ const TIMEOUT_MS = 60 * 1000;
 
 const home = async (page) => {
   await page.goto(site);
-  for (const result of ["an MP4", "five stills"]) {
+  await page.waitForFunction(() => crossOriginIsolated);
+  for (const [result, made] of [["an MP4", "an MP4"], ["five stills", "5 stills"]]) {
     await page.getByRole("combobox", { name: "Turn a video into" }).selectOption(result);
     await page.getByRole("button", { name: "Run it" }).click();
     const status = page.getByRole("status").filter({ hasText: /^Made|could not/i });
     await status.waitFor();
     const text = await status.innerText();
-    if (!text.startsWith(`Made ${result} in`)) throw new Error(text);
+    if (!text.startsWith(`Made ${made} in`)) throw new Error(text);
   }
 };
 
