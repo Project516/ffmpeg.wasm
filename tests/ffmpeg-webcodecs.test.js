@@ -67,6 +67,41 @@ describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
     await check("low.webm");
   });
 
+  // On the page instead of in the wrapper's worker, to see what the core asks
+  // the browser for.
+  it("passes -latency to the browser", async () => {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.onload = resolve;
+      script.onerror = reject;
+      script.src = CORE_URL;
+      document.head.append(script);
+    });
+    const core = await window.createFFmpegCore();
+    const { configure } = VideoEncoder.prototype;
+    let modes;
+    VideoEncoder.prototype.configure = function (config) {
+      modes.push(config.latencyMode);
+      return configure.call(this, config);
+    };
+    try {
+      for (const [args, mode] of [
+        [[], undefined],
+        [["-latency", "realtime"], "realtime"],
+      ]) {
+        modes = [];
+        const ret = await core.exec(
+          ...SOURCE, "-c:v", "vp9_webcodecs", ...args, "out.webm"
+        );
+        expect(ret).to.equal(0);
+        expect(modes).to.not.be.empty;
+        expect(new Set(modes)).to.deep.equal(new Set([mode]));
+      }
+    } finally {
+      VideoEncoder.prototype.configure = configure;
+    }
+  });
+
   it("decodes and encodes VP9, twice", async () => {
     for (const out of ["a.mp4", "b.mp4"]) {
       await exec(

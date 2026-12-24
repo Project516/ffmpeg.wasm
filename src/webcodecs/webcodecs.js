@@ -179,10 +179,11 @@ const webcodecs = (() => {
           );
         } else if (message.reset) {
           epoch = message.epoch;
-          if (decoder.state === "closed") return;
-          decoder.reset();
-          decoder.configure(config);
           copies.length = 0;
+          if (decoder.state !== "closed") {
+            decoder.reset();
+            decoder.configure(config);
+          }
           status();
         } else if (message.close) {
           epoch = -1;
