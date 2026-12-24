@@ -4,115 +4,115 @@
     "st": {
       "h264-to-vp9": {
         "nativeMs": 110,
-        "wasmMs": 450,
-        "ratio": 4.09,
-        "peakRssKb": 225536
+        "wasmMs": 380,
+        "ratio": 3.45,
+        "peakRssKb": 227328
       },
       "h264-to-x264": {
         "nativeMs": 80,
-        "wasmMs": 510,
-        "ratio": 6.38,
-        "peakRssKb": 247728
-      },
-      "h264-to-mpeg4": {
-        "nativeMs": 80,
-        "wasmMs": 380,
-        "ratio": 4.75,
-        "peakRssKb": 176784
-      },
-      "scale-half": {
-        "nativeMs": 80,
         "wasmMs": 500,
         "ratio": 6.25,
-        "peakRssKb": 224784
+        "peakRssKb": 240604
+      },
+      "h264-to-mpeg4": {
+        "nativeMs": 70,
+        "wasmMs": 360,
+        "ratio": 5.14,
+        "peakRssKb": 179164
+      },
+      "scale-half": {
+        "nativeMs": 70,
+        "wasmMs": 500,
+        "ratio": 7.14,
+        "peakRssKb": 228932
       },
       "h264-remux-mkv": {
-        "nativeMs": 70,
+        "nativeMs": 60,
         "wasmMs": 240,
-        "ratio": 3.43,
-        "peakRssKb": 162884
+        "ratio": 4,
+        "peakRssKb": 163120
       },
       "vp8-720p-to-mp4": {
-        "nativeMs": 5300,
-        "wasmMs": 30340,
-        "ratio": 5.72,
-        "peakRssKb": 387872
+        "nativeMs": 4440,
+        "wasmMs": 22370,
+        "ratio": 5.04,
+        "peakRssKb": 388952
       }
     },
     "mt": {
       "h264-to-vp9": {
         "nativeMs": 110,
-        "wasmMs": 1020,
-        "ratio": 9.27,
-        "peakRssKb": 658924
+        "wasmMs": 680,
+        "ratio": 6.18,
+        "peakRssKb": 435836
       },
       "h264-to-x264": {
         "nativeMs": 80,
-        "wasmMs": 1060,
-        "ratio": 13.25,
-        "peakRssKb": 669516
+        "wasmMs": 730,
+        "ratio": 9.13,
+        "peakRssKb": 447428
       },
       "h264-to-mpeg4": {
-        "nativeMs": 80,
-        "wasmMs": 1010,
-        "ratio": 12.63,
-        "peakRssKb": 636116
+        "nativeMs": 70,
+        "wasmMs": 680,
+        "ratio": 9.71,
+        "peakRssKb": 424660
       },
       "scale-half": {
-        "nativeMs": 80,
-        "wasmMs": 1020,
-        "ratio": 12.75,
-        "peakRssKb": 664380
+        "nativeMs": 70,
+        "wasmMs": 770,
+        "ratio": 11,
+        "peakRssKb": 490136
       },
       "h264-remux-mkv": {
-        "nativeMs": 70,
-        "wasmMs": 990,
-        "ratio": 14.14,
-        "peakRssKb": 593676
+        "nativeMs": 60,
+        "wasmMs": 280,
+        "ratio": 4.67,
+        "peakRssKb": 207340
       },
       "vp8-720p-to-mp4": {
-        "nativeMs": 5300,
-        "wasmMs": 13930,
-        "ratio": 2.63,
-        "peakRssKb": 872692
+        "nativeMs": 4440,
+        "wasmMs": 10290,
+        "ratio": 2.32,
+        "peakRssKb": 738436
       }
     },
     "jspi": {
       "h264-to-vp9": {
         "nativeMs": 110,
-        "wasmMs": 350,
-        "ratio": 3.18,
-        "peakRssKb": 184496
+        "wasmMs": 300,
+        "ratio": 2.73,
+        "peakRssKb": 183860
       },
       "h264-to-x264": {
         "nativeMs": 80,
-        "wasmMs": 440,
-        "ratio": 5.5,
-        "peakRssKb": 208436
+        "wasmMs": 400,
+        "ratio": 5,
+        "peakRssKb": 198088
       },
       "h264-to-mpeg4": {
-        "nativeMs": 80,
-        "wasmMs": 270,
-        "ratio": 3.38,
-        "peakRssKb": 158716
+        "nativeMs": 70,
+        "wasmMs": 240,
+        "ratio": 3.43,
+        "peakRssKb": 157228
       },
       "scale-half": {
-        "nativeMs": 80,
-        "wasmMs": 440,
-        "ratio": 5.5,
-        "peakRssKb": 205168
+        "nativeMs": 70,
+        "wasmMs": 400,
+        "ratio": 5.71,
+        "peakRssKb": 200676
       },
       "h264-remux-mkv": {
-        "nativeMs": 70,
-        "wasmMs": 210,
+        "nativeMs": 60,
+        "wasmMs": 180,
         "ratio": 3,
-        "peakRssKb": 148984
+        "peakRssKb": 148468
       },
       "vp8-720p-to-mp4": {
-        "nativeMs": 5300,
-        "wasmMs": 28850,
-        "ratio": 5.44,
-        "peakRssKb": 366120
+        "nativeMs": 4440,
+        "wasmMs": 19830,
+        "ratio": 4.47,
+        "peakRssKb": 364012
       }
     }
   }
