@@ -21,6 +21,24 @@ All three build the same FFmpeg release. The `Dockerfile` keeps separate
 `FFMPEG_VERSION_ST` and `FFMPEG_VERSION_MT` pins so a future upgrade can move
 one core first.
 
+## WebCodecs
+
+`src/webcodecs` wraps the browser's codecs as FFmpeg codecs, in the JSPI core
+only, because waiting for them has to suspend the wasm stack.
+
+- A wait suspends the calling fiber's stack, and the shim still counts that
+  fiber as running, so no other thread runs meanwhile. Codec callbacks therefore
+  only queue data in JavaScript and never call into wasm, and the codecs wait
+  only when a queue is full or draining.
+- The wait is a real task, unlike a thread switch. Messages to the worker are
+  handled during it.
+- The patch keeps the codecs out of FFmpeg's lookup by codec ID. Registering
+  them last is not enough: there is no other AV1 encoder for them to follow.
+- What a browser does is not what the specification suggests. Firefox ignores
+  the plane layout of a new `VideoFrame`, decodes to RGB, and its H.264 encoder
+  reorders frames. Test a change in Firefox and in a browser with H.264, which
+  Playwright's Chromium does not have.
+
 ## Traps in the shim
 
 The comments in `src/pthread-fiber/pthread_fiber.c` record each of these next

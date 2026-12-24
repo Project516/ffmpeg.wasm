@@ -15,6 +15,9 @@ const mkv = await transcode(ffmpeg, file, { format: 'mkv', copyStreams: true });
   [`copyStreams: true`](/docs/getting-started/usage#copy-instead-of-encoding).
   Two seconds of 720p video took 54 ms to copy in one test. Encoding it takes
   seconds.
+- **Use the browser's video codecs.** The JSPI core can encode and decode with
+  [WebCodecs](/docs/getting-started/cores#webcodecs), at lower quality for the
+  same size.
 - **Pick a faster encoder setting:** `-preset ultrafast` for x264,
   `-deadline realtime` for VP9.
 - **For thumbnails, decode only keyframes** with `keyframesOnly: true`. Thirty

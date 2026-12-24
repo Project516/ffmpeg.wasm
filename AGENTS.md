@@ -114,6 +114,9 @@ Most code changes need no doc change. Agents can read the code.
   `PRESET=<name>`, and `make prd-audio`.
 - `src/pthread-fiber`: the cooperative pthread shim the st and jspi cores
   link. `src/bind`: JS glue passed to emcc.
+- `src/webcodecs`: the JSPI core's codecs that use the browser's WebCodecs,
+  hooked in by `build/patches/n9/wasm-webcodecs.patch`. See
+  [cores.md](docs/internals/cores.md).
 - `src/msa`: MIPS MSA intrinsics on WebAssembly SIMD. See
   [simd.md](docs/internals/simd.md).
 - `src/vpx-wasm`: WebAssembly SIMD kernels for libvpx's VP9 encoder, copied

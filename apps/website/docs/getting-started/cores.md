@@ -84,6 +84,41 @@ This core is newer than the others.
   FATE tests. It has had no long-running, large-file or memory-leak testing.
 - It is not on the Playground.
 
+### Browser codecs (WebCodecs) {#webcodecs}
+
+The JSPI core can encode and decode video with the codecs built into the
+browser, through [WebCodecs](https://developer.mozilla.org/en-US/docs/Web/API/WebCodecs_API).
+They are much faster than the encoders in the core. Filters, audio and
+containers work as before.
+
+```js
+await ffmpeg.exec([
+  '-c:v', 'h264_webcodecs', '-i', 'input.mp4', // decode in the browser
+  '-vf', 'scale=1280:720',
+  '-c:v', 'h264_webcodecs', '-b:v', '3M', 'output.mp4', // encode in the browser
+]);
+```
+
+The names are `h264_webcodecs`, `hevc_webcodecs`, `vp9_webcodecs` and
+`av1_webcodecs`. `-c:v` before `-i` picks the decoder, and after it the
+encoder. You can use either one without the other. FFmpeg never picks these by
+itself.
+
+- **Quality is lower.** At the same size, a browser encoder looks worse than
+  `libx264`. Use it when speed matters more, and raise `-b:v` to make up for
+  it.
+- **Set the bit rate with `-b:v`.** Without it, one is chosen from the size and
+  frame rate. `-crf` and `-preset` do nothing.
+- **Support differs between browsers and machines.** HEVC in particular is
+  often missing. The command then fails at the start, and the log names what to
+  use instead.
+- **Input is 8-bit 4:2:0.** FFmpeg converts other pixel formats for you, and
+  transparency is lost.
+- **Speed and pictures depend on the browser.** The gain is far larger in some
+  than in others. Firefox decodes to RGB, so the decoder's frames differ a
+  little from the built-in decoder's, and 10-bit video becomes 8-bit.
+- **Node.js has no WebCodecs,** and the other cores do not have these codecs.
+
 ## Multithread core {#multithread-core}
 
 Use it to re-encode longer video on a machine with spare cores and memory. It
