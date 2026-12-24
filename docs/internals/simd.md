@@ -7,7 +7,10 @@ C intrinsics, and that part can. Each library uses the set that covers most of
 its hot functions:
 
 - **x264**: its MIPS MSA kernels, through `src/msa/msa.h`. x264 has no other
-  complete intrinsics set.
+  complete intrinsics set. `src/x264-wasm` stands in for the motion
+  compensation and SATD ones, which translate badly, and adds two kernels MSA
+  lacks. `build/patches/x264` hooks them in behind the MSA CPU flag, so x264's
+  `checkasm` compares them.
 - **libvpx**: its AArch64 NEON kernels, through Emscripten's `arm_neon.h`. The
   kernels VP9 encoding spends the most time in are written for this project in
   `src/vpx-wasm`, because the translation costs too much there: NEON's lane
@@ -22,6 +25,11 @@ its hot functions:
 
 `src/msa/msa.h` implements the MSA intrinsics those kernels use on
 `wasm_simd128.h`. It is an include path, `/msa`, in the library builds.
+
+WebAssembly shifts every lane by one scalar, but MSA shifts by a vector. Unless
+the compiler can see that all lanes of the count are equal, such a shift becomes
+a scalar shift per lane, which can cost a kernel most of what SIMD gained. Look
+for `extract_lane` in the generated code of a slow kernel.
 
 ## FFmpeg patches
 

@@ -41,6 +41,8 @@ ENV X264_BRANCH=4-cores
 ENV X264_COMMIT=33cac6b77d5b9259c552156013a817ab23119612
 ADD https://github.com/ffmpegwasm/x264.git#$X264_COMMIT /src
 COPY src/msa /msa
+COPY src/x264-wasm /x264-wasm
+COPY build/patches/x264 /patches
 COPY build/x264.sh /src/build.sh
 RUN bash -x /src/build.sh
 

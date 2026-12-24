@@ -8,6 +8,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Encoding VP9 is up to 19 percent faster. The output is the same.
+- Encoding H.264 with `libx264` takes about 17 percent less time at the default preset, and 2 to 24 percent less at others. The output is the same.
 
 ## 0.22.0
 
