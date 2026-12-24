@@ -1,5 +1,5 @@
-// Runs FFmpeg in the Playground and the editor of a served website, in every
-// browser at once.
+// Runs FFmpeg on the homepage, in the Playground and in the editor of a served
+// website, in every browser at once.
 // Usage: node test/browser.mjs <site URL> [browser...]
 import { fileURLToPath } from "node:url";
 import { chromium, firefox, webkit } from "playwright";
@@ -12,6 +12,18 @@ if (!site || names.some((name) => !launchers[name])) {
 }
 const fixture = fileURLToPath(new URL("../../../tests/fixtures/av1.webm", import.meta.url));
 const TIMEOUT_MS = 60 * 1000;
+
+const home = async (page) => {
+  await page.goto(site);
+  for (const result of ["an MP4", "five stills"]) {
+    await page.getByRole("combobox", { name: "Turn a video into" }).selectOption(result);
+    await page.getByRole("button", { name: "Run it" }).click();
+    const status = page.getByRole("status").filter({ hasText: /^Made|could not/i });
+    await status.waitFor();
+    const text = await status.innerText();
+    if (!text.startsWith(`Made ${result} in`)) throw new Error(text);
+  }
+};
 
 const playground = async (page) => {
   await page.goto(new URL("playground", site).href);
@@ -53,7 +65,7 @@ const editor = async (page) => {
   await exportAs("GIF", "GIF89a");
 };
 
-const tests = { playground, editor };
+const tests = { home, playground, editor };
 
 const run = async (browserName) => {
   const browser = await launchers[browserName].launch();
