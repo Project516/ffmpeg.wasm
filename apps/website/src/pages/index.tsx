@@ -24,8 +24,8 @@ export default function Home(): React.JSX.Element {
           <h1>Fast FFmpeg for the browser</h1>
           <div>
             <p>
-              Convert and edit video inside a web page. Files stay on the
-              visitor&apos;s device.
+              Convert and edit video inside a web page. Files stay on your
+              device.
             </p>
             <div className={styles.buttons}>
               <a className={styles.button} href="#try">
