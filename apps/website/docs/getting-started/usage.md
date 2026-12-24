@@ -197,7 +197,10 @@ const mp4 = await transcode(pool, file, { format: 'mp4', height: 720 });
 ```
 
 - **Use as many instances as the device has real CPU cores,** or fewer. Each one
-  needs its own memory, which matters on a phone.
+  needs its own memory.
+- **On a phone, start with two.** In one test on an iPhone, a 10 second 1080p
+  video took 16.3 seconds with one instance, 11.1 with two and 9.8 with four.
+  The page stopped while running six.
 - The video is cut at keyframes. A video with few of them, or one shorter than
   about 4 seconds, is converted by the first instance alone.
 - So is one with `fps`, `start`, `duration` or `copyStreams` for the video, and
