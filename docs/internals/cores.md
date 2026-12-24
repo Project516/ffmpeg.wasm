@@ -28,8 +28,10 @@ only, because waiting for them has to suspend the wasm stack.
 
 - A wait suspends the calling fiber's stack, and the shim still counts that
   fiber as running, so no other thread runs meanwhile. Codec callbacks therefore
-  only queue data in JavaScript and never call into wasm, and the codecs wait
-  only when a queue is full or draining.
+  only queue data in JavaScript and never call into wasm. Apart from opening,
+  the codecs wait only when a queue is full or draining.
+- After each wait the codec yields, so that fftools' main thread can stop the
+  command at its timeout.
 - The wait is a real task, unlike a thread switch. Messages to the worker are
   handled during it.
 - The patch keeps the codecs out of FFmpeg's lookup by codec ID. Registering

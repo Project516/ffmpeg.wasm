@@ -20,7 +20,8 @@ describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
   const packets = async (path) => {
     const ret = await ffmpeg.ffprobe([
       "-v", "error", "-count_frames", "-show_entries",
-      "stream=nb_read_frames:packet=pts,dts,flags", "-of", "json", path,
+      "stream=codec_type,nb_read_frames:packet=codec_type,pts_time,dts,flags",
+      "-of", "json", path,
       "-o", "probe.json",
     ]);
     expect(ret).to.equal(0);
@@ -75,11 +76,16 @@ describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
       "-pix_fmt", "yuv420p", "-c:v", "vp9_webcodecs",
       "-force_key_frames", "1", "-c:a", "libopus", "av.webm"
     );
-    const { packets: list, packets_and_frames } = await packets("av.webm");
-    const keys = (list ?? packets_and_frames).filter((p) =>
-      p.flags?.startsWith("K")
-    );
-    expect(keys.length).to.be.greaterThan(1);
+    const { streams, packets: list, packets_and_frames } =
+      await packets("av.webm");
+    expect(streams.map((s) => s.codec_type)).to.have.members([
+      "video",
+      "audio",
+    ]);
+    const keys = (list ?? packets_and_frames)
+      .filter((p) => p.codec_type === "video" && p.flags?.startsWith("K"))
+      .map((p) => Number(p.pts_time));
+    expect(keys).to.include(1);
   });
 
   it("does not change the default codecs", async () => {
@@ -87,6 +93,19 @@ describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
     const mapping = logs.filter((l) => l.includes("->")).join("\n");
     expect(mapping).to.include("libvpx-vp9");
     expect(mapping).not.to.include("webcodecs");
+  });
+
+  it("stops at the timeout, then runs another command", async () => {
+    const start = performance.now();
+    const ret = await ffmpeg.exec(
+      ["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-t", "600",
+        "-pix_fmt", "yuv420p", "-c:v", "vp9_webcodecs", "long.webm"],
+      1000
+    );
+    expect(ret).to.equal(1);
+    expect(performance.now() - start).to.be.below(10000);
+    await exec(...SOURCE, "-c:v", "vp9_webcodecs", "after.webm");
+    await check("after.webm");
   });
 
   it("runs a command after an aborted one", async function () {

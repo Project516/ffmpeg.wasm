@@ -277,10 +277,11 @@ const webcodecs = (() => {
         const [pts, duration] = times.get(chunk.timestamp);
         times.delete(chunk.timestamp);
         // Packets come in decoding order. Their decoding times are the input
-        // times, held back by the reordering depth.
+        // times, held back by the reordering depth. The first ones come before
+        // any input time, a fixed step apart.
         const n = state.output++ - test.reorder;
         const dts =
-          n < 0 ? state.inputs[0] + n * (duration || 1) : state.inputs[n];
+          n < 0 ? state.inputs[0] + n * state.step : state.inputs[n];
         packets.push({ data, pts, dts, duration, key: chunk.type === "key" });
         state.notify();
       },
@@ -293,6 +294,7 @@ const webcodecs = (() => {
     state.colorSpace = colorSpace;
     state.reorder = test.reorder;
     state.inputs = [];
+    state.step = 0;
     state.output = 0;
     state.timestamp = -Infinity;
     state.extradata = !globalHeader
@@ -353,6 +355,7 @@ const webcodecs = (() => {
       });
       state.times.set(frame.timestamp, [pts, ticks]);
       state.inputs.push(pts);
+      state.step ||= ticks || 1;
       state.codec.encode(frame, { keyFrame: !!keyFrame });
     } catch (e) {
       fail(state, e);

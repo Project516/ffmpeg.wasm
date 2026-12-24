@@ -14,6 +14,7 @@
  */
 
 #include <math.h>
+#include <sched.h>
 #include <stdio.h>
 #include <emscripten/em_js.h>
 
@@ -190,7 +191,11 @@ static int wait_for_codec(AVCodecContext *avctx)
 
     if (ret == -2)
         return AVERROR_EXIT;
-    return ret < 0 ? report_error(avctx) : 0;
+    if (ret < 0)
+        return report_error(avctx);
+    /* fftools' main thread checks the command's timeout. */
+    sched_yield();
+    return 0;
 }
 
 /* The smallest level of each codec that fits a size and a sample rate. */

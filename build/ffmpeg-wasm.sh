@@ -126,6 +126,7 @@ if [ -n "${FFMPEG_ST:-}" ]; then
     -Wl,--wrap=pthread_cond_timedwait
     -Wl,--wrap=pthread_cond_signal
     -Wl,--wrap=pthread_cond_broadcast
+    -Wl,--wrap=sched_yield
     -Wl,--wrap=usleep
     -Wl,--wrap=nanosleep
   )
