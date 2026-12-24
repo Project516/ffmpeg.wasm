@@ -240,6 +240,23 @@ const BROWSER_FORMATS: Record<string, string> = {
 };
 const BROWSER_DECODERS = ["h264", "hevc", "vp9", "av1"];
 
+/** The codec of the output video, or undefined when it is not one of the above. */
+const outputCodec = ({ format, videoCodec, noVideo }: TranscodeOptions): string | undefined => {
+  if (noVideo) return;
+  return videoCodec ? BROWSER_ENCODERS[videoCodec] : BROWSER_FORMATS[format.toLowerCase()];
+};
+
+/**
+ * libx264 keeps the pixel format of the input, but few players take 10-bit or
+ * 4:4:4 H.264, such as it makes from a phone's HDR video or a GIF. Empty when
+ * `args` choose the codec, the pixel format or a profile for such video.
+ */
+const playablePixels = (options: TranscodeOptions): string[] =>
+  outputCodec(options) !== "h264" ||
+  options.args?.some((arg) => /^-(c|codec|vcodec|pix_fmt)(:|$)|^high\d/.test(arg)) ?
+    [] :
+    ["-pix_fmt", "yuv420p"];
+
 interface CodecChoice {
   /** Options before the input. */
   input: string[];
@@ -254,13 +271,11 @@ interface CodecChoice {
 const browserChoices = async (
   ffmpeg: HelperFFmpeg,
   { dir, inputPath, signal }: Job,
-  { format, videoCodec, noVideo }: TranscodeOptions,
+  options: TranscodeOptions,
   timeout: number | undefined
 ): Promise<CodecChoice[]> => {
-  const codec = videoCodec
-    ? BROWSER_ENCODERS[videoCodec]
-    : BROWSER_FORMATS[format.toLowerCase()];
-  if (!codec || noVideo) return [];
+  const codec = outputCodec(options);
+  if (!codec) return [];
   const outputPath = `${dir}/codec.json`;
   await ffmpeg.ffprobe(
     [
@@ -317,7 +332,7 @@ const partsFor = (options: TranscodeOptions, video: string[], audio: string[]): 
   if (!codec || noVideo || start || duration || fps) return;
   if (videoCodec && !BROWSER_ENCODERS[videoCodec]) return;
   const parts = {
-    video: ["-c:v", videoCodec ?? DEFAULT_ENCODERS[codec], ...video],
+    video: ["-c:v", videoCodec ?? DEFAULT_ENCODERS[codec], ...playablePixels(options), ...video],
     output: [...audio],
   };
   for (let i = 0; i < args.length; i += 2) {
@@ -580,10 +595,10 @@ export const transcode = async (
         }
       };
       const copies = copy.length && !copiesVideo ? [copy, []] : [[]];
-      const attempts = ({ input: decoder, encoder }: CodecChoice) =>
+      const attempts = ({ input: decoder, encoder }: CodecChoice, pixels: string[] = []) =>
         copies.map((copied) => [
           ...before, ...decoder, "-i", inputPath, ...copied,
-          ...(encoder ? ["-c:v", encoder] : []), ...after,
+          ...(encoder ? ["-c:v", encoder] : []), ...pixels, ...after,
         ]);
       const joinParts = async ({ video, output }: Parts) => {
         const split = await partStarts(first, job, ffmpegs.length, timeLeft);
@@ -608,7 +623,11 @@ export const transcode = async (
         // The attempt below reports what is wrong with the input or an option.
         await joinParts(parts).catch(() => signal?.throwIfAborted());
       }
-      await run(attempts({ input: [], encoder: options.videoCodec }));
+      const software = { input: [], encoder: options.videoCodec };
+      const pixels = playablePixels(options);
+      // Fails for an odd width or height, which 4:2:0 cannot have.
+      if (pixels.length) await run(attempts(software, pixels));
+      await run(attempts(software));
       if (code !== 0) throw failure("transcode", code, tail);
       return first.readFile(outputPath, "binary", { signal });
     }),
