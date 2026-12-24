@@ -417,9 +417,6 @@ const webcodecs = (() => {
     const info = state.times.get(frame.timestamp)?.shift();
     if (!state.times.get(frame.timestamp)?.length)
       state.times.delete(frame.timestamp);
-    // In order of output, as FFmpeg expects. Where packets have no pts, as in
-    // AVI, these become the frame times.
-    const dts = state.dts.shift();
     const planes = FORMATS[frame.format];
     if (!planes || !info) {
       frame.close();
@@ -427,6 +424,9 @@ const webcodecs = (() => {
         fail(state, `unsupported decoder output format ${frame.format}`);
       return;
     }
+    // In order of output, as FFmpeg expects. Where packets have no pts, as in
+    // AVI, these become the frame times.
+    const dts = state.dts.shift();
     const { width, height } = frame.visibleRect;
     let size = 0;
     const layout = planeSizes(planes, width, height).map(({ stride, rows }) => {
