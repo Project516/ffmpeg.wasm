@@ -51,9 +51,10 @@ export interface FFMessageLoadConfig {
    */
   classWorkerURL?: string;
   /**
-   * Pthread workers the multithread core starts up front. A command that
-   * needs more threads than the pool fails instead of hanging, because the
-   * pool cannot grow while the browser's main thread is blocked. Peak
+   * Pthread workers the multithread core starts up front. In a browser, a
+   * command that needs more threads than the pool fails instead of hanging,
+   * because the pool cannot grow while the core's thread is blocked. Node.js
+   * adds workers when a command needs them. Peak
    * threads per command (1 s H.264 input, default `-threads`): remux 2,
    * VP9 encode 14, MPEG-4 16, scale 18, x265 19, x264 and VP9 outputs 21,
    * x265 and x264 outputs 26, three x264 outputs 28, two x265 outputs 31.
@@ -61,7 +62,7 @@ export interface FFMessageLoadConfig {
    * Ignored by the single-thread and JSPI cores. Must be an integer of at
    * least 1.
    *
-   * @defaultValue `32` on the multithread core.
+   * @defaultValue `32` on the multithread core, `4` under Node.js.
    */
   pthreadPoolSize?: number;
 }

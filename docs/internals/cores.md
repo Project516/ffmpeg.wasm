@@ -41,6 +41,20 @@ only, because waiting for them has to suspend the wasm stack.
   reorders frames. Test a change in Firefox and in a browser with H.264, which
   Playwright's Chromium does not have.
 
+## The mt core's worker pool
+
+`load()` waits for the pool's workers to start, and on a few CPUs they compete
+with compiling the wasm, so a large pool is most of the startup time.
+
+A browser cannot create a worker while `exec()` blocks its parent thread, so
+the pool there has to hold every thread a command needs before it starts. Not
+waiting for the pool (`PTHREAD_POOL_DELAY_LOAD`) hangs for the same reason.
+
+Emscripten creates missing workers on demand in Node.js, even with
+`PTHREAD_POOL_SIZE_STRICT=2`, so the pool there starts small. It does not start
+empty: a worker script that fails to load then fails `load()` instead of
+hanging `exec()`.
+
 ## Traps in the shim
 
 The comments in `src/pthread-fiber/pthread_fiber.c` record each of these next
