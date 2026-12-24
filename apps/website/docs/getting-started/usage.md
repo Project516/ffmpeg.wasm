@@ -56,7 +56,7 @@ function() {
     const messageRef = useRef(null);
 
     const load = async () => {
-        const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.22.0/dist/umd'
+        const baseURL = 'https://cdn.jsdelivr.net/npm/@project516/ffmpeg-wasm-core@0.23.0/dist/umd'
         const ffmpeg = ffmpegRef.current;
         ffmpeg.on('log', ({ message }) => console.log(message));
         ffmpeg.on('progress', ({ progress }) => {
@@ -161,7 +161,7 @@ picture.
 ### Use the browser's codecs {#browser-codecs}
 
 `browserCodecs: true` encodes and decodes the video with the codecs built into
-the browser, which is many times faster:
+the browser, which is many times faster (available from 0.23.0):
 
 ```js
 const mp4 = await transcode(ffmpeg, file, {
