@@ -63,8 +63,13 @@ x264. Firefox's comes close to x264 and takes about twice as long as Chrome's.
 If file size matters more than time, keep using x264.
 
 These computers had no graphics card, so the browsers encoded on the processor.
-We have not tested hardware encoders, Safari or phones. Try it on the devices
-you care about before you rely on it.
+We also ran the clip once in Safari on an iPhone. It took 0.7 seconds with the
+phone's codecs and 18.1 with `@ffmpeg/core`. The file was 1.0 MB with an SSIM of
+0.905, so set a higher bit rate there too. Converting to and from HEVC worked as
+well.
+
+We have not tested Android phones or computers with a graphics card. Try it on
+the devices you care about before you rely on it.
 
 The browser's codecs need the JSPI core, which is the default in current
 browsers. They don't work in Node.js. The
