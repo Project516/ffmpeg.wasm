@@ -210,17 +210,18 @@ function() {
 
 ### Thread pool size {#thread-pool-size}
 
-The multithread core starts 32 threads when it loads, which takes time and
-memory. If your commands need fewer, pass `pthreadPoolSize`. The other cores
-ignore it.
+In a browser, the multithread core starts 32 threads when it loads, which takes
+time and memory. If your commands need fewer, pass `pthreadPoolSize`. The other
+cores ignore it.
 
 ```js
 await ffmpeg.load({ coreURL, wasmURL, pthreadPoolSize: 8 });
 ```
 
-A command that needs more threads than the pool has fails instead of hanging.
-FFmpeg sees at most 4 CPU cores. In our measurements, a pool of 8 loaded in
-about half the time and memory of 32.
+In a browser, a command that needs more threads than the pool has fails instead
+of hanging. Node.js starts 4 threads and adds more when a command needs them, so
+`pthreadPoolSize` only sets how many start with `load()`. FFmpeg sees at most 4
+CPU cores.
 
 Peak threads per command, for a 1 second H.264 input with the default
 `-threads`:
