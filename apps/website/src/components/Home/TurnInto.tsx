@@ -27,9 +27,9 @@ const JOBS: Job[] = [
     transcode: { format: "gif", width: 320, fps: 10 },
   },
   {
-    label: "a 3 second clip",
+    label: "a short clip",
     ...mp4,
-    transcode: { format: "mp4", start: 1, duration: 3, args: x264 },
+    transcode: { format: "mp4", duration: 3, args: x264 },
   },
   {
     label: "a tiny copy",

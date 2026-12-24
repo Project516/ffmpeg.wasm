@@ -234,6 +234,21 @@
   cursor: pointer;
 }
 
+.still {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .still {
+    display: inline;
+  }
+
+  .moving,
+  .replay {
+    display: none;
+  }
+}
+
 .turn {
   margin-top: clamp(4.5rem, 10vw, 9rem);
   padding: clamp(3.5rem, 7vw, 6rem) var(--edge);

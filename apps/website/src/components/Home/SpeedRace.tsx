@@ -10,8 +10,8 @@ const LANES = [
   { name: "This fork", detail: "Version 0.23.0, x264", seconds: 12.2 },
   { name: "This fork", detail: "With browser codecs", seconds: 1.6 },
 ];
-// With reduced motion, the race stands still at the moment the second lane ends.
-const STILL_AT = LANES[1].seconds;
+// With reduced motion, the strips stand still where they were at this time.
+const STILL_AT = Math.min(...LANES.map(({ seconds }) => seconds));
 
 const format = (seconds: number) => `${seconds.toFixed(1)} s`;
 
@@ -27,9 +27,6 @@ export default function SpeedRace(): React.JSX.Element {
     const times = lanes.map((lane) => lane.querySelector("b"));
     const strips = lanes.map((lane) => lane.querySelector("i").getAnimations()[0]);
     if (strips.some((strip) => !strip)) {
-      times.forEach((time, i) => {
-        time.textContent = format(Math.min(STILL_AT, LANES[i].seconds));
-      });
       setRunning(false);
       return;
     }
@@ -78,7 +75,7 @@ export default function SpeedRace(): React.JSX.Element {
               {
                 "--lane": i,
                 "--seconds": `${seconds}s`,
-                "--still": Math.min(1, STILL_AT / seconds),
+                "--still": STILL_AT / seconds,
               } as React.CSSProperties
             }
           >
@@ -93,8 +90,12 @@ export default function SpeedRace(): React.JSX.Element {
       </div>
       <div className={styles.caption}>
         <p>
-          A replay at true speed of one benchmark: a 4 second clip going from
-          1080p to 720p H.264 in Chrome 159. Browser codecs give lower quality
+          <span className={styles.moving}>A replay at true speed of</span>
+          <span className={styles.still}>
+            How far each had got when the fastest finished, in
+          </span>{" "}
+          one benchmark: a 4 second clip going from 1080p to 720p H.264 in
+          Chrome 159. Browser codecs give lower quality
           at the same file size.{" "}
           <Link to="/blog/release-0.23.0">Read the benchmark</Link>
         </p>
