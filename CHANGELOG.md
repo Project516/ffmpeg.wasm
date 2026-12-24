@@ -10,6 +10,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The JSPI core can encode and decode H.264, HEVC, VP9 and AV1 with the browser's own codecs, through WebCodecs: `-c:v h264_webcodecs`, and the same for the others. This is many times faster than the encoders in the core, at lower quality for the same size. What works depends on the browser.
 - The WebCodecs encoders take `-latency realtime`, the browser's low delay mode. In Firefox it is much faster for VP9 and AV1, at lower quality.
 - `transcode()` takes `browserCodecs: true`, which uses those codecs where it can and the core's own ones elsewhere.
+- `transcode()` takes several loaded instances, `transcode([ffmpeg, ffmpeg2], file, options)`, and encodes a part of the video on each at the same time. It needs no `SharedArrayBuffer`.
 
 ### Changed
 

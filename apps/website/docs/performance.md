@@ -19,6 +19,9 @@ const mkv = await transcode(ffmpeg, file, { format: 'mkv', copyStreams: true });
   [WebCodecs](/docs/getting-started/cores#webcodecs), at lower quality for the
   same size. In `transcode()`, set
   [`browserCodecs: true`](/docs/getting-started/usage#browser-codecs).
+- **Encode parts at the same time.** `transcode()` can
+  [split a video over several instances](/docs/getting-started/usage#encode-in-parts),
+  on any page.
 - **Pick a faster encoder setting:** `-preset ultrafast` for x264, or
   `-deadline realtime -cpu-used 8` for VP9. In one test, that made VP9 encoding
   about 10 times faster at nearly the same quality, with files 30 to 65 percent
