@@ -60,6 +60,13 @@ describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
     await check("out.webm");
   });
 
+  it("encodes VP9 for a short delay", async () => {
+    await exec(
+      ...SOURCE, "-c:v", "vp9_webcodecs", "-latency", "realtime", "low.webm"
+    );
+    await check("low.webm");
+  });
+
   it("decodes and encodes VP9, twice", async () => {
     for (const out of ["a.mp4", "b.mp4"]) {
       await exec(

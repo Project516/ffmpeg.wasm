@@ -17,6 +17,7 @@
 #include <sched.h>
 #include <stdio.h>
 #include <emscripten/em_js.h>
+#include <wasm_simd128.h>
 
 #include "config_components.h"
 
@@ -43,6 +44,8 @@ static const enum AVPixelFormat pix_fmts[] = {
 };
 
 typedef struct WebCodecsContext {
+    const AVClass *class;       /* first, for the encoder's options */
+    int realtime;
     int handle;                 /* 0 when no browser codec is open */
     int draining;
     /* encoder */
@@ -63,10 +66,11 @@ typedef struct WebCodecsContext {
 EM_ASYNC_JS(int, wc_open_encoder, (const char *codec, int width, int height,
                                    double bitrate, double framerate,
                                    int global_header, int primaries,
-                                   int transfer, int matrix, int full_range), {
+                                   int transfer, int matrix, int full_range,
+                                   int realtime), {
     return await Module["webcodecs"].openEncoder(
         UTF8ToString(codec), width, height, bitrate, framerate, global_header,
-        primaries, transfer, matrix, full_range);
+        primaries, transfer, matrix, full_range, realtime);
 });
 
 EM_ASYNC_JS(int, wc_open_decoder, (const char *codec, int width, int height), {
@@ -99,9 +103,7 @@ EM_JS(int, wc_flushed, (int handle), {
 
 /* Frames handed to the browser that have not come back yet. */
 EM_JS(int, wc_pending, (int handle), {
-    const state = Module["webcodecs"].get(handle);
-    return state.codec.encodeQueueSize ??
-        state.codec.decodeQueueSize + state.copying;
+    return Module["webcodecs"].pending(handle);
 });
 
 EM_JS(int, wc_extradata_size, (int handle), {
@@ -155,7 +157,7 @@ EM_JS(int, wc_frame_info, (int handle, int *format, int *width, int *height,
                            double *duration), {
     const codecs = Module["webcodecs"];
     const slot = codecs.get(handle).frames[0];
-    if (!slot?.done)
+    if (!slot)
         return 0;
     HEAP32[format >> 2] = codecs.formatId(slot.format);
     HEAP32[width >> 2] = slot.width;
@@ -335,7 +337,7 @@ static av_cold int encode_init(AVCodecContext *avctx)
         break;
     default:
         snprintf(codec, sizeof(codec), "av01.0.%02dM.08", level->av1);
-        fallback = "libvpx-vp9";
+        fallback = NULL;
         break;
     }
 
@@ -348,14 +350,20 @@ static av_cold int encode_init(AVCodecContext *avctx)
                                 !!(avctx->flags & AV_CODEC_FLAG_GLOBAL_HEADER),
                                 avctx->color_primaries, avctx->color_trc,
                                 avctx->colorspace,
-                                avctx->color_range == AVCOL_RANGE_JPEG);
+                                avctx->color_range == AVCOL_RANGE_JPEG,
+                                s->realtime);
     if (s->handle < 0) {
         char message[256];
         wc_last_error(message, sizeof(message));
         s->handle = 0;
-        av_log(avctx, AV_LOG_ERROR,
-               "WebCodecs cannot encode: %s. Use -c:v %s instead.\n",
-               message, fallback);
+        if (fallback)
+            av_log(avctx, AV_LOG_ERROR,
+                   "WebCodecs cannot encode: %s. Use -c:v %s instead.\n",
+                   message, fallback);
+        else
+            av_log(avctx, AV_LOG_ERROR,
+                   "WebCodecs cannot encode: %s. The core has no other AV1 "
+                   "encoder; libvpx-vp9 is the closest.\n", message);
         return AVERROR(ENOSYS);
     }
     av_log(avctx, AV_LOG_VERBOSE, "%s at %"PRId64" b/s\n", codec, bitrate);
@@ -562,6 +570,88 @@ static av_cold int decode_init(AVCodecContext *avctx)
 }
 
 /*
+ * The sixteen-pixel blocks of one luma row. k holds the weight of each byte of
+ * a pixel. Returns the number of pixels written.
+ */
+static int luma_row(uint8_t *dst, const uint8_t *src, int width,
+                    const int k[3], int offset)
+{
+    const v128_t byte = wasm_i32x4_splat(255);
+    const v128_t k0 = wasm_i32x4_splat(k[0]), k1 = wasm_i32x4_splat(k[1]);
+    const v128_t k2 = wasm_i32x4_splat(k[2]), add = wasm_i32x4_splat(offset);
+    int x;
+
+    for (x = 0; x + 16 <= width; x += 16) {
+        v128_t out[4];
+        for (int i = 0; i < 4; i++) {
+            v128_t p = wasm_v128_load(src + 4 * x + 16 * i);
+            v128_t c0 = wasm_v128_and(p, byte);
+            v128_t c1 = wasm_v128_and(wasm_u32x4_shr(p, 8), byte);
+            v128_t c2 = wasm_v128_and(wasm_u32x4_shr(p, 16), byte);
+            v128_t sum = wasm_i32x4_add(wasm_i32x4_mul(c0, k0),
+                                        wasm_i32x4_mul(c1, k1));
+            sum = wasm_i32x4_add(sum, wasm_i32x4_mul(c2, k2));
+            out[i] = wasm_i32x4_shr(wasm_i32x4_add(sum, add), 16);
+        }
+        wasm_v128_store(dst + x, wasm_u8x16_narrow_i16x8(
+            wasm_i16x8_narrow_i32x4(out[0], out[1]),
+            wasm_i16x8_narrow_i32x4(out[2], out[3])));
+    }
+    return x;
+}
+
+/* The sums of one byte of each 2x2 block, for eight pixels of two rows. */
+static v128_t block_sums(const v128_t top[2], const v128_t bottom[2], int shift)
+{
+    const v128_t byte = wasm_i32x4_splat(255);
+    v128_t sum[2];
+
+    for (int i = 0; i < 2; i++)
+        sum[i] = wasm_i32x4_add(
+            wasm_v128_and(wasm_u32x4_shr(top[i], shift), byte),
+            wasm_v128_and(wasm_u32x4_shr(bottom[i], shift), byte));
+    return wasm_i32x4_add(wasm_i32x4_shuffle(sum[0], sum[1], 0, 2, 4, 6),
+                          wasm_i32x4_shuffle(sum[0], sum[1], 1, 3, 5, 7));
+}
+
+static v128_t weigh(const v128_t c[3], const int k[3])
+{
+    v128_t sum = wasm_i32x4_splat((128 << 16) + 32768);
+
+    for (int i = 0; i < 3; i++)
+        sum = wasm_i32x4_add(sum, wasm_i32x4_mul(c[i], wasm_i32x4_splat(k[i])));
+    return wasm_i32x4_shr(sum, 16);
+}
+
+/* The same for chroma, eight samples at a time. Returns the samples written. */
+static int chroma_row(uint8_t *u, uint8_t *v, const uint8_t *top,
+                      const uint8_t *bottom, int width,
+                      const int ku[3], const int kv[3])
+{
+    int x;
+
+    for (x = 0; 2 * x + 16 <= width; x += 8) {
+        v128_t outu[2], outv[2];
+        for (int half = 0; half < 2; half++) {
+            const int at = 8 * x + 32 * half;
+            const v128_t t[2] = { wasm_v128_load(top + at),
+                                  wasm_v128_load(top + at + 16) };
+            const v128_t b[2] = { wasm_v128_load(bottom + at),
+                                  wasm_v128_load(bottom + at + 16) };
+            const v128_t c[3] = { block_sums(t, b, 0), block_sums(t, b, 8),
+                                  block_sums(t, b, 16) };
+            outu[half] = weigh(c, ku);
+            outv[half] = weigh(c, kv);
+        }
+        v128_t nu = wasm_i16x8_narrow_i32x4(outu[0], outu[1]);
+        v128_t nv = wasm_i16x8_narrow_i32x4(outv[0], outv[1]);
+        wasm_v128_store64_lane(u + x, wasm_u8x16_narrow_i16x8(nu, nu), 0);
+        wasm_v128_store64_lane(v + x, wasm_u8x16_narrow_i16x8(nv, nv), 0);
+    }
+    return x;
+}
+
+/*
  * Firefox decodes to RGB, converted with the stream's matrix. This converts it
  * back, so that the decoder gives the same pixel format as the built-in one.
  */
@@ -597,12 +687,17 @@ static void rgb_to_yuv420p(const AVCodecContext *avctx, AVFrame *frame,
     vb = FIX(-kb / (2 * (1 - kr)) * cs / 4);
 #undef FIX
 
+    /* The weights in the order of a pixel's bytes. */
+    const int ky[3] = { bgr ? yb : yr, yg, bgr ? yr : yb };
+    const int ku[3] = { bgr ? ub : ur, ug, bgr ? ur : ub };
+    const int kv[3] = { bgr ? vb : vr, vg, bgr ? vr : vb };
+
     for (int y = 0; y < height; y++) {
         const uint8_t *src = rgb + (size_t)y * width * 4;
         uint8_t *dst = frame->data[0] + y * frame->linesize[0];
         int offset = ((full ? 0 : 16) << 16) + 32768;
 
-        for (int x = 0; x < width; x++)
+        for (int x = luma_row(dst, src, width, ky, offset); x < width; x++)
             dst[x] = (yr * src[4 * x + r] + yg * src[4 * x + 1] +
                       yb * src[4 * x + b] + offset) >> 16;
     }
@@ -612,7 +707,8 @@ static void rgb_to_yuv420p(const AVCodecContext *avctx, AVFrame *frame,
         uint8_t *u = frame->data[1] + y * frame->linesize[1];
         uint8_t *v = frame->data[2] + y * frame->linesize[2];
 
-        for (int x = 0; x < (width + 1) / 2; x++) {
+        for (int x = chroma_row(u, v, top, bottom, width, ku, kv);
+             x < (width + 1) / 2; x++) {
             int left = 8 * x;
             int right = 2 * x + 1 < width ? left + 4 : left;
 #define SUM(c) (top[left + (c)] + top[right + (c)] + \
@@ -789,6 +885,25 @@ static const FFCodecDefault encoder_defaults[] = {
     { NULL },
 };
 
+#define OFFSET(x) offsetof(WebCodecsContext, x)
+#define VE (AV_OPT_FLAG_VIDEO_PARAM | AV_OPT_FLAG_ENCODING_PARAM)
+static const AVOption encoder_options[] = {
+    { "latency", "what the browser's encoder favors", OFFSET(realtime),
+      AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 1, VE, .unit = "latency" },
+    { "quality", "compression", 0, AV_OPT_TYPE_CONST, { .i64 = 0 }, 0, 0, VE,
+      .unit = "latency" },
+    { "realtime", "a short delay", 0, AV_OPT_TYPE_CONST, { .i64 = 1 }, 0, 0, VE,
+      .unit = "latency" },
+    { NULL },
+};
+
+static const AVClass encoder_class = {
+    .class_name = "webcodecs encoder",
+    .item_name  = av_default_item_name,
+    .option     = encoder_options,
+    .version    = LIBAVUTIL_VERSION_INT,
+};
+
 #define ENCODER(short_name, long_name, id_)                                   \
     const FFCodec ff_ ## short_name ## _webcodecs_encoder = {                 \
         .p.name         = #short_name "_webcodecs",                           \
@@ -798,6 +913,7 @@ static const FFCodecDefault encoder_defaults[] = {
         .p.capabilities = AV_CODEC_CAP_DELAY | AV_CODEC_CAP_DR1,              \
         .p.wrapper_name = "webcodecs",                                        \
         CODEC_PIXFMTS(AV_PIX_FMT_YUV420P, AV_PIX_FMT_NV12),                   \
+        .p.priv_class   = &encoder_class,                                     \
         .priv_data_size = sizeof(WebCodecsContext),                           \
         .defaults       = encoder_defaults,                                   \
         .init           = encode_init,                                        \
