@@ -116,7 +116,12 @@ itself.
   transparency is lost.
 - **Speed and pictures depend on the browser.** The gain is far larger in some
   than in others. Firefox decodes to RGB, so the decoder's frames differ a
-  little from the built-in decoder's, and 10-bit video becomes 8-bit.
+  little from the built-in decoder's, and it cannot decode 10-bit video.
+- **A browser decoder is stricter than FFmpeg's.** It ends the command on a
+  damaged file, and on some cuts that start at a keyframe other than an IDR
+  picture. Leave out the `-c:v` before `-i` for those. `transcode()` with
+  [`browserCodecs`](/docs/getting-started/usage#browser-codecs) does that by
+  itself.
 - **Node.js has no WebCodecs,** and the other cores do not have these codecs.
 
 ## Multithread core {#multithread-core}

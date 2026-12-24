@@ -34,6 +34,10 @@ only, because waiting for them has to suspend the wasm stack.
   command at its timeout.
 - The wait is a real task, unlike a thread switch. Messages to the worker are
   handled during it.
+- A browser decoder is closed after an error. fftools would go on asking it
+  for frames, so the patch makes any error from these decoders end the command.
+- Browsers drop or guess colour tags. FFmpeg's metadata filters write them into
+  the encoded stream instead.
 - The patch keeps the codecs out of FFmpeg's lookup by codec ID. Registering
   them last is not enough: there is no other AV1 encoder for them to follow.
 - What a browser does is not what the specification suggests. Firefox ignores

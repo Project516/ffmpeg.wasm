@@ -400,6 +400,7 @@ const webcodecs = (() => {
     state.pool = [];
     state.copying = 0;
     state.times = new Map();
+    state.dts = [];
     try {
       decoder.configure(config);
     } catch (e) {
@@ -423,6 +424,9 @@ const webcodecs = (() => {
         fail(state, `unsupported decoder output format ${frame.format}`);
       return;
     }
+    // In order of output, as FFmpeg expects. Where packets have no pts, as in
+    // AVI, these become the frame times.
+    const dts = state.dts.shift();
     const { width, height } = frame.visibleRect;
     let size = 0;
     const layout = planeSizes(planes, width, height).map(({ stride, rows }) => {
@@ -433,6 +437,7 @@ const webcodecs = (() => {
     // In output order; a copy can finish after a later frame's copy.
     const slot = {
       ...info,
+      dts,
       format: frame.format,
       width,
       height,
@@ -470,7 +475,8 @@ const webcodecs = (() => {
 
   function decode(id, pointer, size, key, timestamp, pts, dts, duration) {
     const state = codecs.get(id);
-    const info = { pts, dts, duration, key };
+    const info = { pts, duration, key };
+    state.dts.push(dts);
     const same = state.times.get(timestamp);
     if (same) same.push(info);
     else state.times.set(timestamp, [info]);
@@ -496,6 +502,7 @@ const webcodecs = (() => {
     state.codec.configure(state.config);
     state.frames.length = 0;
     state.times.clear();
+    state.dts.length = 0;
     state.flushed = false;
   }
 
