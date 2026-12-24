@@ -220,6 +220,78 @@ const withLogTail = async <T>(
   }
 };
 
+// Codecs a browser may have, by FFmpeg's name for the software encoder and by
+// the output formats that use one by default.
+const BROWSER_ENCODERS: Record<string, string> = {
+  libx264: "h264",
+  h264: "h264",
+  libx265: "hevc",
+  hevc: "hevc",
+  "libvpx-vp9": "vp9",
+  vp9: "vp9",
+  av1: "av1",
+};
+const BROWSER_FORMATS: Record<string, string> = {
+  mp4: "h264",
+  m4v: "h264",
+  mov: "h264",
+  mkv: "h264",
+  webm: "vp9",
+};
+const BROWSER_DECODERS = ["h264", "hevc", "vp9", "av1"];
+
+interface CodecChoice {
+  /** Options before the input. */
+  input: string[];
+  /** The video encoder, or undefined for the default one. */
+  encoder?: string;
+}
+
+/**
+ * The codec choices to try before the one the options ask for: decode and
+ * encode in the browser, then only encode there. Empty when neither applies.
+ */
+const browserChoices = async (
+  ffmpeg: HelperFFmpeg,
+  { dir, inputPath, signal }: Job,
+  { format, videoCodec, noVideo }: TranscodeOptions,
+  timeout: number | undefined
+): Promise<CodecChoice[]> => {
+  const codec = videoCodec
+    ? BROWSER_ENCODERS[videoCodec]
+    : BROWSER_FORMATS[format.toLowerCase()];
+  if (!codec || noVideo) return [];
+  const outputPath = `${dir}/codec.json`;
+  await ffmpeg.ffprobe(
+    [
+      "-v", "error",
+      "-print_format", "json",
+      "-select_streams", "v:0",
+      "-show_entries", "stream=codec_name,pix_fmt",
+      inputPath,
+      "-o", outputPath,
+    ],
+    timeout,
+    { signal }
+  );
+  let stream: { codec_name?: string; pix_fmt?: string } | undefined;
+  try {
+    const json = await ffmpeg.readFile(outputPath, "utf8", { signal });
+    stream = (JSON.parse(json) as ProbeResult).streams?.[0];
+  } catch {
+    // The conversion itself reports what is wrong with the input.
+  }
+  if (!stream) return [];
+  const encoder = `${codec}_webcodecs`;
+  const { codec_name: name = "", pix_fmt: pixels = "" } = stream;
+  // Browsers may turn other pixel formats into 8-bit 4:2:0.
+  const decodes = BROWSER_DECODERS.includes(name) && /^yuvj?420p$/.test(pixels);
+  return [
+    ...(decodes ? [{ input: ["-c:v", `${name}_webcodecs`], encoder }] : []),
+    { input: [], encoder },
+  ];
+};
+
 const frameNumber = (name: string): number => parseInt(name.slice("frame-".length), 10);
 
 const failure = (what: string, code: number, tail: string[]): Error =>
@@ -305,7 +377,6 @@ export const transcode = async (
   const after: string[] = [];
   if (options.noVideo) after.push("-vn");
   if (options.noAudio) after.push("-an");
-  if (options.videoCodec) after.push("-c:v", options.videoCodec);
   if (options.audioCodec) after.push("-c:a", options.audioCodec);
   if (options.videoBitrate !== undefined) after.push("-b:v", String(options.videoBitrate));
   if (options.audioBitrate !== undefined) after.push("-b:a", String(options.audioBitrate));
@@ -326,22 +397,33 @@ export const transcode = async (
     }
   }
 
-  return withJob(ffmpeg, input, options, ({ dir, inputPath, signal, timeout }) =>
+  return withJob(ffmpeg, input, options, (job) =>
     withLogTail(ffmpeg, async (tail) => {
+      const { dir, inputPath, signal, timeout } = job;
       const outputPath = `${dir}/output.${format.toLowerCase()}`;
       const { onProgress } = options;
       const deadline = timeout && performance.now() + timeout;
-      const run = (copyArgs: string[]) =>
-        ffmpeg.exec(
-          [...before, "-i", inputPath, ...copyArgs, ...after, outputPath],
-          deadline && Math.max(1, Math.ceil(deadline - performance.now())),
-          { signal, onProgress }
-        );
-      let code = await run(copy);
-      // The muxer rejects a stream its container cannot hold. Encode then.
-      if (code !== 0 && copy.length && !(deadline && performance.now() >= deadline)) {
+      const timeLeft = () =>
+        deadline && Math.max(1, Math.ceil(deadline - performance.now()));
+      const choices: CodecChoice[] = [{ input: [], encoder: options.videoCodec }];
+      if (options.browserCodecs) {
+        choices.unshift(...(await browserChoices(ffmpeg, job, options, timeLeft())));
+      }
+      // All but the last can fail on a good input: the muxer rejects a copied
+      // stream its container cannot hold, and a browser may lack a codec.
+      const attempts = (copy.length ? [copy, []] : [[]]).flatMap((copied) =>
+        (copied.includes("-c:v") ? [{ input: [] }] : choices).map(
+          ({ input: decoder, encoder }: CodecChoice) => [
+            ...before, ...decoder, "-i", inputPath, ...copied,
+            ...(encoder ? ["-c:v", encoder] : []), ...after, outputPath,
+          ]
+        )
+      );
+      let code = 1;
+      for (const args of attempts) {
         tail.length = 0;
-        code = await run([]);
+        code = await ffmpeg.exec(args, timeLeft(), { signal, onProgress });
+        if (code === 0 || (deadline && performance.now() >= deadline)) break;
       }
       if (code !== 0) throw failure("transcode", code, tail);
       return ffmpeg.readFile(outputPath, "binary", { signal });

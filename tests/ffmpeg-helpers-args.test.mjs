@@ -272,6 +272,68 @@ describe("[helpers] transcode()", () => {
     expect(ffmpeg.execs[1].args).to.not.include("copy");
   });
 
+  describe("browserCodecs", () => {
+    // Fails every command that has one of `missing` in its arguments.
+    const convert = async (options, { stream, missing = [] }) => {
+      const ffmpeg = new FakeFFmpeg();
+      ffmpeg.onRun = (args) => {
+        const probed = args.indexOf("-o");
+        if (probed !== -1) {
+          ffmpeg.files.set(args[probed + 1], JSON.stringify({ streams: stream ? [stream] : [] }));
+          return 0;
+        }
+        if (missing.some((name) => args.includes(name))) return 1;
+        ffmpeg.files.set(outputOf(args), bytes(5));
+        return 0;
+      };
+      await transcode(ffmpeg, bytes(1), { browserCodecs: true, ...options });
+      return ffmpeg.execs.map(({ args }) => {
+        const at = args.indexOf("-i");
+        const codec = (list) => (list.includes("-c:v") ? list[list.indexOf("-c:v") + 1] : null);
+        return [codec(args.slice(0, at)), codec(args.slice(at))];
+      });
+    };
+    const h264 = { codec_name: "h264", pix_fmt: "yuv420p" };
+
+    it("decodes and encodes in the browser", async () => {
+      expect(await convert({ format: "mp4" }, { stream: h264 })).to.deep.equal([["h264_webcodecs", "h264_webcodecs"]]);
+      expect(await convert({ format: "webm" }, { stream: h264 })).to.deep.equal([["h264_webcodecs", "vp9_webcodecs"]]);
+      expect(await convert({ format: "mp4", videoCodec: "libx265" }, { stream: h264 })).to.deep.equal([
+        ["h264_webcodecs", "hevc_webcodecs"],
+      ]);
+    });
+
+    it("falls back to the core's codecs", async () => {
+      const stream = { codec_name: "hevc", pix_fmt: "yuv420p" };
+      expect(await convert({ format: "mp4" }, { stream, missing: ["hevc_webcodecs"] })).to.deep.equal([
+        ["hevc_webcodecs", "h264_webcodecs"],
+        [null, "h264_webcodecs"],
+      ]);
+      const missing = ["h264_webcodecs"];
+      expect(await convert({ format: "mp4", videoCodec: "libx264" }, { stream: h264, missing })).to.deep.equal([
+        ["h264_webcodecs", "h264_webcodecs"],
+        [null, "h264_webcodecs"],
+        [null, "libx264"],
+      ]);
+    });
+
+    it("decodes other codecs and pixel formats in the core", async () => {
+      for (const stream of [
+        { codec_name: "vp8", pix_fmt: "yuv420p" },
+        { codec_name: "hevc", pix_fmt: "yuv420p10le" },
+      ]) {
+        expect(await convert({ format: "mp4" }, { stream })).to.deep.equal([[null, "h264_webcodecs"]]);
+      }
+    });
+
+    it("leaves copied streams, other formats and audio alone", async () => {
+      expect(await convert({ format: "mkv", copyStreams: true }, { stream: h264 })).to.deep.equal([[null, "copy"]]);
+      expect(await convert({ format: "gif" }, { stream: h264 })).to.deep.equal([[null, null]]);
+      expect(await convert({ format: "mp4" }, {})).to.deep.equal([[null, null]]);
+      expect(await convert({ format: "mp4", noVideo: true }, { stream: h264 })).to.deep.equal([[null, null]]);
+    });
+  });
+
   it("drops streams on request", async () => {
     const { args } = await run({ format: "mp3", noVideo: true });
     expect(args).to.include("-vn");

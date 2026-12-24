@@ -320,6 +320,14 @@ export interface TranscodeOptions extends HelperOptions {
    * `false`.
    */
   copyStreams?: boolean;
+  /**
+   * Encode and decode video with the browser's own codecs where possible. This
+   * is much faster, at lower quality for the same size, so set `videoBitrate`
+   * too. It works on the JSPI core for H.264, HEVC, VP9 and AV1 output, in 8-bit
+   * without transparency. Where the browser or core cannot do it, the codecs in
+   * the core are used as usual. Defaults to `false`.
+   */
+  browserCodecs?: boolean;
   /** Extra ffmpeg output options, placed before the output file. */
   args?: string[];
   onProgress?: (event: Progress) => void;

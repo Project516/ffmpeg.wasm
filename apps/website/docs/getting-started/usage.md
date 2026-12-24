@@ -155,6 +155,30 @@ container cannot hold the streams, such as H.264 in WebM. With `start`, the cut
 moves back to the keyframe before it. A keyframe is a frame stored as a full
 picture.
 
+### Use the browser's codecs {#browser-codecs}
+
+`browserCodecs: true` encodes and decodes the video with the codecs built into
+the browser, which is many times faster:
+
+```js
+const mp4 = await transcode(ffmpeg, file, {
+  format: 'mp4',
+  browserCodecs: true,
+  videoBitrate: '4M',
+});
+```
+
+- **Quality is lower for the same size,** so set `videoBitrate`. `-crf` and
+  `-preset` in `args` only apply when the core's own encoder is used.
+- It works for `mp4`, `m4v`, `mov`, `mkv` and `webm` output, or with
+  `videoCodec` set to an H.264, HEVC, VP9 or AV1 encoder. The output is 8-bit,
+  without transparency.
+- **It falls back to the codecs in the core** when the browser lacks one, and on
+  every core other than the JSPI core. `onProgress` can then start again from
+  the beginning.
+
+[Browser codecs](/docs/getting-started/cores#webcodecs) has the details.
+
 ### Extract frames
 
 `extractFrames()` writes `png`, `jpg` or `webp` images. `webp` needs a core
