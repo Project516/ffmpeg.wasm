@@ -102,6 +102,47 @@ describe(`FFmpeg ${FFMPEG_TYPE} WebCodecs`, function () {
     await check("small.webm");
   });
 
+  it("ends a command whose input is damaged", async () => {
+    await exec(
+      "-i", "out.webm", "-c", "copy", "-bsf:v", "noise=amount=100", "bad.webm"
+    );
+    const start = performance.now();
+    // Some browsers conceal the damage, so either exit code is fine.
+    await ffmpeg.exec(
+      ["-c:v", "vp9_webcodecs", "-i", "bad.webm", "-f", "null", "-"],
+      30000
+    );
+    expect(performance.now() - start).to.be.below(20000);
+    await exec("-c:v", "vp9_webcodecs", "-i", "out.webm", "-f", "null", "-");
+  });
+
+  it("fails when the browser decoder gives no pictures", async () => {
+    // Random data in packets marked as VP9 keyframes.
+    await exec(
+      "-i", "out.webm", "-c", "copy", "-bsf:v", "noise=amount=1", "noise.webm"
+    );
+    const ret = await ffmpeg.exec(
+      ["-c:v", "vp9_webcodecs", "-i", "noise.webm", "-f", "null", "-"],
+      30000
+    );
+    expect(ret).to.not.equal(0);
+  });
+
+  // IVF has no colour tags of its own, so these come from the stream.
+  it("keeps the colour tags", async () => {
+    await exec(
+      ...SOURCE.slice(0, 6), "-vf", "setparams=range=pc:colorspace=bt470bg",
+      "-pix_fmt", "yuv420p", "-c:v", "vp9_webcodecs", "tags.ivf"
+    );
+    const ret = await ffmpeg.ffprobe([
+      "-v", "error", "-show_entries", "stream=color_range,color_space",
+      "-of", "json", "tags.ivf", "-o", "tags.json",
+    ]);
+    expect(ret).to.equal(0);
+    const { streams } = JSON.parse(await ffmpeg.readFile("tags.json", "utf8"));
+    expect(streams[0]).to.include({ color_range: "pc", color_space: "bt470bg" });
+  });
+
   it("does not change the default codecs", async () => {
     await exec("-i", "out.webm", "default.webm");
     const mapping = logs.filter((l) => l.includes("->")).join("\n");

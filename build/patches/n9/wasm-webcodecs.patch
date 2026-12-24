@@ -19,20 +19,24 @@ index f5e1fbb..080d0b0 100755
      lv2
      mediacodec
      ohcodec
-@@ -3781,6 +3784,16 @@ pcm_mulaw_at_encoder_deps="audiotoolbox"
+@@ -3781,6 +3784,20 @@ pcm_mulaw_at_encoder_deps="audiotoolbox"
  pcm_mulaw_at_encoder_select="audio_frame_queue"
  chromaprint_muxer_deps="chromaprint"
  h264_videotoolbox_encoder_deps="pthreads"
 +h264_webcodecs_decoder_deps="webcodecs"
 +h264_webcodecs_decoder_select="h264_mp4toannexb_bsf"
 +h264_webcodecs_encoder_deps="webcodecs"
++h264_webcodecs_encoder_select="h264_metadata_bsf"
 +hevc_webcodecs_decoder_deps="webcodecs"
 +hevc_webcodecs_decoder_select="hevc_mp4toannexb_bsf"
 +hevc_webcodecs_encoder_deps="webcodecs"
++hevc_webcodecs_encoder_select="hevc_metadata_bsf"
 +vp9_webcodecs_decoder_deps="webcodecs"
 +vp9_webcodecs_encoder_deps="webcodecs"
++vp9_webcodecs_encoder_select="vp9_metadata_bsf"
 +av1_webcodecs_decoder_deps="webcodecs"
 +av1_webcodecs_encoder_deps="webcodecs"
++av1_webcodecs_encoder_select="av1_metadata_bsf"
  h264_videotoolbox_encoder_select="atsc_a53 videotoolbox_encoder"
  hevc_videotoolbox_encoder_deps="pthreads"
  hevc_videotoolbox_encoder_select="atsc_a53 videotoolbox_encoder"
@@ -78,3 +82,25 @@ index b12dcc4..9fb98e7 100644
          if (p->id == id) {
              if (p->capabilities & AV_CODEC_CAP_EXPERIMENTAL && !experimental) {
                  experimental = p;
+--- a/fftools/ffmpeg_dec.c
++++ b/fftools/ffmpeg_dec.c
+@@ -17,6 +17,7 @@
+  */
+ 
+ #include <stdbit.h>
++#include <string.h>
+ 
+ #include "libavutil/avassert.h"
+ #include "libavutil/avstring.h"
+@@ -758,7 +759,10 @@
+             av_log(dp, AV_LOG_ERROR, "Decoding error: %s\n", av_err2str(ret));
+             dp->dec.decode_errors++;
+ 
+-            if (exit_on_error)
++            /* A browser decoder is closed after an error, so asking it again
++             * would never end. */
++            if (exit_on_error || (dec->codec->wrapper_name &&
++                                  !strcmp(dec->codec->wrapper_name, "webcodecs")))
+                 return ret;
+ 
+             continue;

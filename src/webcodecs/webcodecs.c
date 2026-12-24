@@ -27,6 +27,7 @@
 #include "libavutil/pixdesc.h"
 
 #include "libavcodec/avcodec.h"
+#include "libavcodec/bsf.h"
 #include "libavcodec/codec_internal.h"
 #include "libavcodec/decode.h"
 #include "libavcodec/encode.h"
@@ -46,12 +47,14 @@ typedef struct WebCodecsContext {
     int draining;
     /* encoder */
     AVFrame *frame;
+    AVBSFContext *tags;         /* writes the colour tags into the stream */
     int gop_size;
     int64_t since_keyframe;
     /* decoder */
     AVPacket *pkt;
     int seen_keyframe;
     int64_t chunks;
+    int64_t sent, received;     /* packets in and frames out since a flush */
     int to_yuv420p;             /* the stream is 8-bit 4:2:0 */
     uint8_t *rgb;               /* a decoded RGB frame on its way to that */
     unsigned rgb_size;
@@ -181,6 +184,9 @@ static int report_error(AVCodecContext *avctx)
 
     wc_error(s->handle, message, sizeof(message));
     av_log(avctx, AV_LOG_ERROR, "WebCodecs: %s\n", message);
+    if (av_codec_is_decoder(avctx->codec))
+        av_log(avctx, AV_LOG_ERROR, "Remove the -c:v option before this input "
+               "to use the built-in decoder, which can skip damaged parts.\n");
     return AVERROR_EXTERNAL;
 }
 
@@ -227,6 +233,73 @@ static const Level *find_level(int width, int height, double fps, int64_t bitrat
             bitrate <= levels[i].h264_kbps * 1000LL)
             break;
     return &levels[i];
+}
+
+/*
+ * Browsers drop or guess colour tags, most often when only some are set. So
+ * they are written into the stream here, and into the extradata.
+ */
+static av_cold int init_tags(AVCodecContext *avctx)
+{
+    WebCodecsContext *s = avctx->priv_data;
+    int av1 = avctx->codec_id == AV_CODEC_ID_AV1;
+    int full_range = avctx->color_range == AVCOL_RANGE_JPEG;
+    const AVBitStreamFilter *filter;
+    AVCodecParameters *par;
+    void *opts;
+    int ret;
+
+    filter = av_bsf_get_by_name(avctx->codec_id == AV_CODEC_ID_H264 ? "h264_metadata" :
+                                avctx->codec_id == AV_CODEC_ID_HEVC ? "hevc_metadata" :
+                                av1 ? "av1_metadata" : "vp9_metadata");
+    if (!filter)
+        return AVERROR_BSF_NOT_FOUND;
+    ret = av_bsf_alloc(filter, &s->tags);
+    if (ret < 0)
+        return ret;
+    ret = avcodec_parameters_from_context(s->tags->par_in, avctx);
+    if (ret < 0)
+        return ret;
+    s->tags->time_base_in = avctx->time_base;
+    opts = s->tags->priv_data;
+
+    if (avctx->codec_id == AV_CODEC_ID_VP9) {
+        int space = 0;
+        switch (avctx->colorspace) {
+        case AVCOL_SPC_BT470BG:    space = 1; break;
+        case AVCOL_SPC_BT709:      space = 2; break;
+        case AVCOL_SPC_SMPTE170M:  space = 3; break;
+        case AVCOL_SPC_SMPTE240M:  space = 4; break;
+        case AVCOL_SPC_BT2020_NCL: space = 5; break;
+        }
+        if ((ret = av_opt_set_int(opts, "color_space", space, 0)) < 0 ||
+            (ret = av_opt_set_int(opts, "color_range", full_range, 0)) < 0)
+            return ret;
+    } else if ((ret = av_opt_set_int(opts, av1 ? "color_primaries" : "colour_primaries",
+                                     avctx->color_primaries, 0)) < 0 ||
+               (ret = av_opt_set_int(opts, "transfer_characteristics",
+                                     avctx->color_trc, 0)) < 0 ||
+               (ret = av_opt_set_int(opts, "matrix_coefficients",
+                                     avctx->colorspace, 0)) < 0 ||
+               (ret = av_opt_set_int(opts, av1 ? "color_range" : "video_full_range_flag",
+                                     full_range, 0)) < 0) {
+        return ret;
+    }
+
+    ret = av_bsf_init(s->tags);
+    if (ret < 0)
+        return ret;
+    par = s->tags->par_out;
+    if (par->extradata_size) {
+        av_freep(&avctx->extradata);
+        avctx->extradata_size = 0;
+        avctx->extradata = av_mallocz(par->extradata_size + AV_INPUT_BUFFER_PADDING_SIZE);
+        if (!avctx->extradata)
+            return AVERROR(ENOMEM);
+        memcpy(avctx->extradata, par->extradata, par->extradata_size);
+        avctx->extradata_size = par->extradata_size;
+    }
+    return 0;
 }
 
 static av_cold int encode_init(AVCodecContext *avctx)
@@ -298,7 +371,7 @@ static av_cold int encode_init(AVCodecContext *avctx)
         wc_extradata_read(s->handle, avctx->extradata);
         avctx->extradata_size = size;
     }
-    return 0;
+    return init_tags(avctx);
 }
 
 static int send_frame(AVCodecContext *avctx, const AVFrame *frame)
@@ -344,7 +417,10 @@ static int receive_packet(AVCodecContext *avctx, AVPacket *pkt)
             pkt->duration = duration;
             if (key)
                 pkt->flags |= AV_PKT_FLAG_KEY;
-            return 0;
+            ret = av_bsf_send_packet(s->tags, pkt);
+            if (ret < 0)
+                return ret;
+            return av_bsf_receive_packet(s->tags, pkt);
         }
 
         if (s->draining) {
@@ -378,11 +454,13 @@ static av_cold int encode_close(AVCodecContext *avctx)
 
     if (s->handle)
         wc_close(s->handle);
+    av_bsf_free(&s->tags);
     av_frame_free(&s->frame);
     return 0;
 }
 
-static const uint8_t *find_sps(const uint8_t *data, int size, int type)
+/* The first NAL unit of a type in H.264 Annex B data, after its header. */
+static const uint8_t *find_nal(const uint8_t *data, int size, int type)
 {
     for (int i = 0; i + 8 < size; i++)
         if (!data[i] && !data[i + 1] && data[i + 2] == 1 &&
@@ -407,7 +485,7 @@ static void codec_string(AVCodecContext *avctx, char *codec, size_t len)
         if (size > 3 && extra[0] == 1)
             sps = extra + 1;
         else if (size)
-            sps = find_sps(extra, size, 7);
+            sps = find_nal(extra, size, 7);
         if (sps)
             snprintf(codec, len, "avc1.%02X%02X%02X", sps[0], sps[1], sps[2]);
         else
@@ -552,21 +630,28 @@ static void rgb_to_yuv420p(const AVCodecContext *avctx, AVFrame *frame,
 static int output_frame(AVCodecContext *avctx, AVFrame *frame)
 {
     WebCodecsContext *s = avctx->priv_data;
-    int format, width, height, full_range, key, convert, ret;
+    int format, width, height, full_range, key, rgb, ret;
     double pts, dts, duration;
 
     if (!wc_frame_info(s->handle, &format, &width, &height, &full_range, &key,
                        &pts, &dts, &duration))
         return AVERROR(EAGAIN);
 
+    rgb = av_pix_fmt_desc_get(pix_fmts[format])->flags & AV_PIX_FMT_FLAG_RGB;
+    if (rgb && !s->to_yuv420p) {
+        av_log(avctx, AV_LOG_ERROR,
+               "This browser decodes video other than 8-bit 4:2:0 to 8-bit RGB, "
+               "which loses its depth and colours. Remove the -c:v option before "
+               "this input to use the built-in decoder.\n");
+        return AVERROR_EXTERNAL;
+    }
+
     if (width != avctx->width || height != avctx->height) {
         ret = ff_set_dimensions(avctx, width, height);
         if (ret < 0)
             return ret;
     }
-    convert = s->to_yuv420p &&
-              av_pix_fmt_desc_get(pix_fmts[format])->flags & AV_PIX_FMT_FLAG_RGB;
-    avctx->pix_fmt = convert ? AV_PIX_FMT_YUV420P : pix_fmts[format];
+    avctx->pix_fmt = rgb ? AV_PIX_FMT_YUV420P : pix_fmts[format];
     ret = ff_get_buffer(avctx, frame, 0);
     if (ret < 0)
         return ret;
@@ -578,7 +663,7 @@ static int output_frame(AVCodecContext *avctx, AVFrame *frame)
     frame->colorspace = avctx->colorspace;
     frame->color_range = full_range ? AVCOL_RANGE_JPEG : avctx->color_range;
     frame->chroma_location = avctx->chroma_sample_location;
-    if (convert) {
+    if (rgb) {
         av_fast_malloc(&s->rgb, &s->rgb_size, (size_t)width * height * 4);
         if (!s->rgb)
             return AVERROR(ENOMEM);
@@ -598,6 +683,7 @@ static int output_frame(AVCodecContext *avctx, AVFrame *frame)
     frame->duration = duration;
     if (key)
         frame->flags |= AV_FRAME_FLAG_KEY;
+    s->received++;
     return 0;
 }
 
@@ -610,7 +696,20 @@ static int send_packet(AVCodecContext *avctx, const AVPacket *pkt)
     /* A browser decoder has to start on a keyframe. */
     if (!s->seen_keyframe && !key)
         return 0;
+    /*
+     * In H.264 with open GOPs a keyframe need not be an IDR picture, and the
+     * filter to Annex B adds the parameter sets to those only.
+     */
+    if (!s->seen_keyframe && avctx->codec_id == AV_CODEC_ID_H264 &&
+        !find_nal(pkt->data, pkt->size, 5) && !find_nal(pkt->data, pkt->size, 7)) {
+        av_log(avctx, AV_LOG_ERROR,
+               "WebCodecs cannot start at this keyframe, which is not an IDR "
+               "picture. Remove the -c:v option before this input to use the "
+               "built-in decoder.\n");
+        return AVERROR_EXTERNAL;
+    }
     s->seen_keyframe = 1;
+    s->sent++;
 
     if (pkt->pts != AV_NOPTS_VALUE && avctx->pkt_timebase.num)
         timestamp = av_rescale_q(pkt->pts, avctx->pkt_timebase, AV_TIME_BASE_Q);
@@ -633,8 +732,14 @@ static int receive_frame(AVCodecContext *avctx, AVFrame *frame)
 
         if (s->draining) {
             /* A frame can still be copying after the flush ends. */
-            if (wc_flushed(s->handle) && !wc_pending(s->handle))
-                return AVERROR_EOF;
+            if (wc_flushed(s->handle) && !wc_pending(s->handle)) {
+                if (!s->sent || s->received)
+                    return AVERROR_EOF;
+                av_log(avctx, AV_LOG_ERROR,
+                       "The browser decoder gave no pictures. Remove the -c:v "
+                       "option before this input to use the built-in decoder.\n");
+                return AVERROR_EXTERNAL;
+            }
         } else if (wc_pending(s->handle) < QUEUE_LIMIT) {
             ret = ff_decode_get_packet(avctx, s->pkt);
             if (ret == AVERROR_EOF) {
@@ -664,6 +769,7 @@ static av_cold void decode_flush(AVCodecContext *avctx)
     wc_reset(s->handle);
     s->draining = 0;
     s->seen_keyframe = 0;
+    s->sent = s->received = 0;
 }
 
 static av_cold int decode_close(AVCodecContext *avctx)
