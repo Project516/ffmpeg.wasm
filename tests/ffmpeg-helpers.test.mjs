@@ -204,6 +204,33 @@ describe(genName("helpers"), function () {
         expect(await leftovers()).to.deep.equal([]);
       });
     }
+
+    // A part or join that fails falls back to one instance without an error.
+    for (const [format, videoCodec] of [["webm", "libvpx-vp9"], ["mp4", "libx265"]]) {
+      it(`joins ${videoCodec} parts in ${format}`, async () => {
+        const ret = await ffmpeg.exec([
+          "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=30:duration=9",
+          "-f", "lavfi", "-i", "sine=duration=9",
+          "-c:v", "libx264", "-g", "30", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "source.mp4",
+        ]);
+        expect(ret).to.equal(0);
+        const input = await ffmpeg.readFile("source.mp4");
+        const commands = [];
+        const exec = (args, ...rest) => {
+          commands.push(args);
+          return ffmpeg.exec(args, ...rest);
+        };
+        const first = new Proxy(ffmpeg, { get: (target, key) => (key === "exec" ? exec : target[key]) });
+        const speed = format === "webm" ? ["-deadline", "realtime", "-cpu-used", "8"] : ["-preset", "ultrafast"];
+        const output = await transcode([first, ...others], input, { format, videoCodec, args: speed });
+        expect(commands).to.have.lengthOf(2);
+        expect(commands[1]).to.include("concat");
+        const times = (await frames(output)).match(/^0,.*/gm).map((line) => Number(line.split(",")[2]));
+        expect(times).to.have.lengthOf(270);
+        const steps = new Set(times.slice(1).map((time, i) => time - times[i]));
+        expect(Math.max(...steps) - Math.min(...steps)).to.be.at.most(1);
+      });
+    }
   });
 
   describe("extractFrames()", () => {
