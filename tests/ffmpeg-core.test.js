@@ -42,18 +42,14 @@ describe(genName("exec()"), () => {
   });
 });
 
-const probe = (file) => {
-  core.ffprobe(
-    "-v", "error",
-    "-print_format", "json",
-    "-show_format", "-show_streams",
-    file,
-    "-o", "probe.json"
-  );
+const probeJson = (...args) => {
+  core.ffprobe("-v", "error", "-print_format", "json", ...args, "-o", "probe.json");
   const json = JSON.parse(new TextDecoder().decode(core.FS.readFile("probe.json")));
   core.FS.unlink("probe.json");
   return json;
 };
+
+const probe = (file) => probeJson("-show_format", "-show_streams", file);
 
 describe(genName("remux, merge and audio extraction"), () => {
   before(() => {
@@ -340,9 +336,8 @@ describe(genName("state between calls"), () => {
   beforeEach(reset);
 
   const probeFormat = (...args) => {
-    expect(core.ffprobe("-v", "error", "-print_format", "json", ...args, "video.mp4", "-o", "probe.json")).to.equal(0);
-    const json = JSON.parse(new TextDecoder().decode(core.FS.readFile("probe.json")));
-    core.FS.unlink("probe.json");
+    const json = probeJson(...args, "video.mp4");
+    expect(core.ret).to.equal(0);
     return json;
   };
 
@@ -461,12 +456,7 @@ describe(genName("exec() repeated calls"), () => {
 describe(genName("ffprobe() repeated calls"), () => {
   beforeEach(reset);
 
-  const probeStreams = (...args) => {
-    core.ffprobe("-v", "error", "-print_format", "json", ...args, "video.mp4", "-o", "probe.json");
-    const json = JSON.parse(new TextDecoder().decode(core.FS.readFile("probe.json")));
-    core.FS.unlink("probe.json");
-    return json;
-  };
+  const probeStreams = (...args) => probeJson(...args, "video.mp4");
 
   it("should not keep -select_streams in a later call", () => {
     expect(probeStreams("-show_streams", "-select_streams", "a").streams).to.have.lengthOf(0);

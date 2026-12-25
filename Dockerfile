@@ -189,7 +189,6 @@ RUN bash -x /src/build.sh
 FROM emsdk-base AS zimg-builder
 ENV ZIMG_BRANCH=release-3.0.6
 ENV ZIMG_COMMIT=f819b14e8f39d1282400b0d9543e8ef73c1b2bbd
-RUN apt-get update && apt-get install -y git
 RUN git clone --recursive -b $ZIMG_BRANCH https://github.com/sekrit-twc/zimg.git /src && \
     test "$(git -C /src rev-parse HEAD)" = "$ZIMG_COMMIT"
 COPY build/zimg.sh /src/build.sh
@@ -258,6 +257,7 @@ ENV FFMPEG_JSPI=$FFMPEG_JSPI
 COPY src/msa /msa
 COPY build/presets/${PRESET}.env /src/preset.env
 COPY build/ffmpeg.sh /src/build.sh
+COPY build/fftools-objs.sh /src/fftools-objs.sh
 RUN . /src/preset.env && bash -x /src/build.sh $FFMPEG_FLAGS
 
 # Build ffmpeg.wasm

@@ -54,38 +54,7 @@ emconfigure ./configure "${CONF_FLAGS[@]}" $@ || { cat ffbuild/config.log; exit 
 # --disable-programs skips linking the ffmpeg/ffprobe binaries, but
 # fftools/Makefile's object rules are unconditional, so the objects are built
 # directly and linked by build/ffmpeg-wasm.sh.
-FFTOOLS_OBJS=(
-  fftools/cmdutils.o
-  fftools/opt_common.o
-  fftools/ffmpeg.o
-  fftools/ffmpeg_dec.o
-  fftools/ffmpeg_demux.o
-  fftools/ffmpeg_enc.o
-  fftools/ffmpeg_filter.o
-  fftools/ffmpeg_hw.o
-  fftools/ffmpeg_mux.o
-  fftools/ffmpeg_mux_init.o
-  fftools/ffmpeg_opt.o
-  fftools/ffmpeg_sched.o
-  fftools/graph/graphprint.o
-  fftools/sync_queue.o
-  fftools/thread_queue.o
-  fftools/textformat/avtextformat.o
-  fftools/textformat/tf_compact.o
-  fftools/textformat/tf_default.o
-  fftools/textformat/tf_flat.o
-  fftools/textformat/tf_ini.o
-  fftools/textformat/tf_json.o
-  fftools/textformat/tf_mermaid.o
-  fftools/textformat/tf_xml.o
-  fftools/textformat/tw_avio.o
-  fftools/textformat/tw_buffer.o
-  fftools/textformat/tw_stdout.o
-  fftools/resources/resman.o
-  fftools/resources/graph.html.o
-  fftools/resources/graph.css.o
-  fftools/ffprobe.o
-)
+source "$(dirname "$0")/fftools-objs.sh"
 
 # Demuxers, muxers and fftools are not hot, so they are built for size.
 SIZE_CFLAGS="$(sed -n 's/^CFLAGS=//p' ffbuild/config.mak) -Oz"

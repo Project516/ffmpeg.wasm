@@ -82,7 +82,6 @@ This core is newer than the others.
 - A thread that overflows its stack is not detected.
 - It has only been tested on short clips in CI, the wrapper tests and FFmpeg's
   FATE tests. It has had no long-running, large-file or memory-leak testing.
-- It is not on the Playground.
 
 ### Browser codecs (WebCodecs) {#webcodecs}
 
