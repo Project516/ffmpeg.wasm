@@ -9,8 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const pagePath = join(root, "apps", "website", "docs", "results.md");
-const CORES = ["st", "mt"];
-const BENCH_CORES = ["st", "mt", "jspi"];
+const CORES = ["st", "mt", "jspi"];
 const SUBSETS = ["full", "fast"];
 
 function counts(groups) {
@@ -71,7 +70,7 @@ function fateSection(fate) {
 }
 
 function benchSection(bench) {
-  const cores = BENCH_CORES.filter((c) => bench.cores[c]);
+  const cores = CORES.filter((c) => bench.cores[c]);
   const cases = [...new Set(cores.flatMap((c) => Object.keys(bench.cores[c])))];
   const lines = ["## Performance", ""];
   lines.push(

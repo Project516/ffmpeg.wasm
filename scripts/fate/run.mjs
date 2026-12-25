@@ -384,6 +384,7 @@ async function main() {
       tag: manifest.tag,
       subset: manifest.subset,
       core: label,
+      ...(only.length > 0 && { only }),
       generatedAt: new Date().toISOString(),
       summary: { ...summary, total: results.length },
       tests: results,

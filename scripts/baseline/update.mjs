@@ -46,8 +46,7 @@ function main() {
     });
 
     const files = dirs.flatMap(jsonFiles);
-    const fateReports = files.filter((f) => /fate-results-.*\.json$/.test(f)).map((f) => JSON.parse(readFileSync(f, "utf8")))
-      .filter((r) => r.core === "st" || r.core === "mt");
+    const fateReports = files.filter((f) => /fate-results-.*\.json$/.test(f)).map((f) => JSON.parse(readFileSync(f, "utf8")));
     const benchFile = files.filter((f) => f.endsWith("bench-report.json")).at(-1);
 
     if (fateReports.length > 0) {
@@ -56,6 +55,7 @@ function main() {
       if (!fate || fate.tag !== tag) fate = { tag, cores: {} };
       for (const report of fateReports) {
         if (report.tag !== tag) throw new Error(`mixed FFmpeg tags: ${tag} and ${report.tag}`);
+        if (report.only) throw new Error(`${report.core} ${report.subset} results are from a FATE_ONLY run, not the whole subset`);
         (fate.cores[report.core] ??= {})[report.subset] = fateBaselineFrom(report);
         console.log(`fate ${report.core} ${report.subset}: ${report.summary.pass} pass, ${report.summary.fail} fail, ${report.summary.skip} skip`);
       }

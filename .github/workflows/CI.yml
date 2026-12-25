@@ -684,4 +684,5 @@ jobs:
         run: |
           node scripts/baseline/check.mjs \
             --fate fate-results-st.json --fate fate-results-mt.json \
+            --fate fate-results-jspi.json \
             --bench bench-report.json >> "$GITHUB_STEP_SUMMARY"
