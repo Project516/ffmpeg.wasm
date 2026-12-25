@@ -8,7 +8,7 @@
  * passes only at a blocking point (mutex contention, cond wait, join, sleep).
  *
  * Symbols are reached by linker wrapping (`-Wl,--wrap=pthread_create` etc.,
- * see build/ffmpeg-wasm.sh), not by FFmpeg including pthread_fiber.h.
+ * see build/ffmpeg-wasm.sh), so FFmpeg keeps the system <pthread.h>.
  * Emscripten's non-pthread libc stub (system/lib/pthread/library_pthread_stub.c)
  * defines several of these names as strong symbols; wrapping redirects only
  * the symbols replaced and leaves the rest of that stub (pthread_rwlock_*,
@@ -186,15 +186,6 @@ static unsigned long long g_mutex_spins;
 static void *g_main_stack_base, *g_main_stack_limit;
 #endif
 
-/* Same epoch mechanism as pf_mutex_t, for the same reason: FFmpeg's cond_vars
- * are file-scope statics that are never destroyed, so the block outlives the
- * exec() that allocated it. Waiters live in pfiber_t.wait_on, which
- * pfiber_reset() clears, so none carries across a call; the epoch reclaims the
- * block rather than invalidating anything. */
-typedef struct {
-    unsigned epoch;
-} pf_cond_t;
-
 static double pf_now_ms(void);
 static int pfiber_index_of(pfiber_t *f);
 
@@ -220,6 +211,35 @@ static void pf_unblock(pfiber_t *f)
 {
     f->state = PF_RUNNABLE;
     f->blocked_since_ms = 0;
+}
+
+/* Wakes every pthread_cond_timedwait whose deadline has passed, and returns
+ * whether there was one. */
+static int pf_expire_deadlines(double now)
+{
+    int woke_someone = 0;
+    for (int i = -1; i < PFIBER_MAX; i++) {
+        pfiber_t *f = pfiber_at(i);
+        if (f->state == PF_BLOCKED && f->has_deadline && now >= f->deadline_ms) {
+            f->wait_on = NULL;
+            f->has_deadline = 0;
+            f->woke_by_timeout = 1;
+            pf_unblock(f);
+            woke_someone = 1;
+        }
+    }
+    return woke_someone;
+}
+
+/* Frees a finished fiber's stacks and its table slot. The caller must not be
+ * running on them. */
+static void pf_release(pfiber_t *f)
+{
+    free(f->region);
+    f->region = NULL;
+    f->c_stack = NULL;
+    f->asyncify_stack = NULL;
+    f->state = PF_FREE;
 }
 
 /* Spin until a pthread_cond_timedwait deadline comes due, or until
@@ -348,20 +368,8 @@ static void pf_idle_wait(double wake_at_ms)
         if (i % PF_IDLE_CLOCK_EVERY != 0)
             continue;
 
-        int woke_someone = 0;
         now = pf_now_ms();
-        for (int k = -1; k < PFIBER_MAX; k++) {
-            pfiber_t *f = pfiber_at(k);
-            if (f->state == PF_BLOCKED && f->has_deadline) {
-                if (now >= f->deadline_ms) {
-                    f->wait_on = NULL;
-                    f->has_deadline = 0;
-                    f->woke_by_timeout = 1;
-                    pf_unblock(f);
-                    woke_someone = 1;
-                }
-            }
-        }
+        int woke_someone = pf_expire_deadlines(now);
         /* Before handing control back: ffmpeg_sched's main fiber keeps a poll
          * pending and wakes this loop every stats_period, so an earlier return
          * would skip the checks on every pass. */
@@ -560,11 +568,7 @@ static pfiber_t *pfiber_pick(void)
             pfiber_t *f = &g_table[i];
             if (f != g_current && f->state == PF_DONE && f->detached &&
                 f->region) {
-                free(f->region);
-                f->region = NULL;
-                f->c_stack = NULL;
-                f->asyncify_stack = NULL;
-                f->state = PF_FREE;
+                pf_release(f);
             }
         }
 
@@ -578,15 +582,7 @@ static pfiber_t *pfiber_pick(void)
          * core transcode hang: main's sch_wait() timedwait parked forever once
          * every worker fiber was also blocked.
          */
-        for (int i = -1; i < PFIBER_MAX; i++) {
-            pfiber_t *f = pfiber_at(i);
-            if (f->state == PF_BLOCKED && f->has_deadline && g_now_ms >= f->deadline_ms) {
-                f->wait_on = NULL;
-                f->has_deadline = 0;
-                f->woke_by_timeout = 1;
-                pf_unblock(f);
-            }
-        }
+        pf_expire_deadlines(g_now_ms);
 
         int total = PFIBER_MAX + 1; /* +1 for g_main */
         int start_lin = pfiber_index_of(g_current) + 1;
@@ -777,11 +773,7 @@ int __wrap_pthread_join(pthread_t thread, void **retval)
         *retval = f->retval;
 
     /* Safe here: we are not running on f's stack, we are the joiner. */
-    free(f->region);
-    f->region = NULL;
-    f->c_stack = NULL;
-    f->asyncify_stack = NULL;
-    f->state = PF_FREE;
+    pf_release(f);
     return 0;
 }
 
@@ -789,13 +781,8 @@ int __wrap_pthread_detach(pthread_t thread)
 {
     pfiber_t *f = (pfiber_t *)(uintptr_t)thread;
     f->detached = 1;
-    if (f->state == PF_DONE) {
-        free(f->region);
-        f->region = NULL;
-        f->c_stack = NULL;
-        f->asyncify_stack = NULL;
-        f->state = PF_FREE;
-    }
+    if (f->state == PF_DONE)
+        pf_release(f);
     return 0;
 }
 
@@ -940,40 +927,24 @@ int __wrap_pthread_mutex_unlock(pthread_mutex_t *mutex)
     return 0;
 }
 
-static pf_cond_t *pf_cond_ensure(pthread_cond_t *cond)
-{
-    pf_cond_t **slot = (pf_cond_t **)(void *)cond;
-    if (!*slot || (*slot)->epoch != g_epoch) {
-        free(*slot);
-        *slot = calloc(1, sizeof(pf_cond_t));
-        if (*slot)
-            (*slot)->epoch = g_epoch;
-    }
-    return *slot;
-}
-
+/* A condition variable needs no state here: waiters record its address in
+ * pfiber_t.wait_on. */
 int __wrap_pthread_cond_init(pthread_cond_t *cond, const pthread_condattr_t *attr)
 {
+    (void)cond;
     (void)attr;
-    pf_cond_t **slot = (pf_cond_t **)(void *)cond;
-    *slot = calloc(1, sizeof(pf_cond_t));
-    if (*slot)
-        (*slot)->epoch = g_epoch;
     return 0;
 }
 
 int __wrap_pthread_cond_destroy(pthread_cond_t *cond)
 {
-    pf_cond_t **slot = (pf_cond_t **)(void *)cond;
-    free(*slot);
-    *slot = NULL;
+    (void)cond;
     return 0;
 }
 
 int __wrap_pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex)
 {
     pfiber_ensure_main();
-    pf_cond_ensure(cond);
     void *cond_ptr = (void *)cond;
 
     __wrap_pthread_mutex_unlock(mutex);
@@ -990,7 +961,6 @@ int __wrap_pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
                                    const struct timespec *abstime)
 {
     pfiber_ensure_main();
-    pf_cond_ensure(cond);
     void *cond_ptr = (void *)cond;
     double deadline = (double)abstime->tv_sec * 1000.0 + (double)abstime->tv_nsec / 1e6;
 
@@ -1029,28 +999,28 @@ int __wrap_sched_yield(void)
     return 0;
 }
 
-int __wrap_usleep(unsigned usec)
+/* Runs other fibers until `deadline`, a pf_now_ms() value. */
+static void pf_sleep_until(double deadline)
 {
-    pfiber_ensure_main();
-    double deadline = pf_now_ms() + (double)usec / 1000.0;
     while (pf_now_ms() < deadline) {
         pfiber_reschedule();
         if (pf_now_ms() < deadline)
             pf_idle_wait(deadline);
     }
+}
+
+int __wrap_usleep(unsigned usec)
+{
+    pfiber_ensure_main();
+    pf_sleep_until(pf_now_ms() + (double)usec / 1000.0);
     return 0;
 }
 
 int __wrap_nanosleep(const struct timespec *req, struct timespec *rem)
 {
     pfiber_ensure_main();
-    double deadline = pf_now_ms() + (double)req->tv_sec * 1000.0 +
-                       (double)req->tv_nsec / 1e6;
-    while (pf_now_ms() < deadline) {
-        pfiber_reschedule();
-        if (pf_now_ms() < deadline)
-            pf_idle_wait(deadline);
-    }
+    pf_sleep_until(pf_now_ms() + (double)req->tv_sec * 1000.0 +
+                   (double)req->tv_nsec / 1e6);
     if (rem) {
         rem->tv_sec = 0;
         rem->tv_nsec = 0;

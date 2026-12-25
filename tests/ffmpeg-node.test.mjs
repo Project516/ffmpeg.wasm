@@ -3,9 +3,6 @@
 // with a --mt or --jspi argument (defaults to st); see the test:node:ffmpeg:*
 // scripts in the root package.json. jspi needs Node.js 24. A CLI flag keeps
 // the scripts portable to Windows' default shell.
-//
-// worker.ts and worker-node-entry.mts each have their own message dispatch;
-// this coverage catches them drifting apart.
 import { createRequire } from "node:module";
 import {
   mkdtemp,

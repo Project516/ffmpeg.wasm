@@ -19,39 +19,8 @@ AVLIBS=(
   -Llibswresample -Llibswscale
   -lavcodec -lavdevice -lavfilter -lavformat -lavutil -lswresample -lswscale
 )
-FFTOOLS=(
-  fftools/cmdutils.o
-  fftools/opt_common.o
-  fftools/ffmpeg.o
-  fftools/ffmpeg_dec.o
-  fftools/ffmpeg_demux.o
-  fftools/ffmpeg_enc.o
-  fftools/ffmpeg_filter.o
-  fftools/ffmpeg_hw.o
-  fftools/ffmpeg_mux.o
-  fftools/ffmpeg_mux_init.o
-  fftools/ffmpeg_opt.o
-  fftools/ffmpeg_sched.o
-  fftools/graph/graphprint.o
-  fftools/sync_queue.o
-  fftools/thread_queue.o
-  fftools/textformat/avtextformat.o
-  fftools/textformat/tf_compact.o
-  fftools/textformat/tf_default.o
-  fftools/textformat/tf_flat.o
-  fftools/textformat/tf_ini.o
-  fftools/textformat/tf_json.o
-  fftools/textformat/tf_mermaid.o
-  fftools/textformat/tf_xml.o
-  fftools/textformat/tw_avio.o
-  fftools/textformat/tw_buffer.o
-  fftools/textformat/tw_stdout.o
-  fftools/resources/resman.o
-  fftools/resources/graph.html.o
-  fftools/resources/graph.css.o
-  fftools/ffprobe.o
-)
-FFTOOLS_INC=()
+source "$(dirname "$0")/fftools-objs.sh"
+FFTOOLS=("${FFTOOLS_OBJS[@]}")
 if [ -n "${FFMPEG_MT:-}" ]; then
   FFTOOLS+=(src/bind/ffmpeg/threads.c)
 fi
@@ -87,7 +56,6 @@ fi
 
 if [ -n "${FFMPEG_ST:-}" ]; then
   FFTOOLS+=(src/pthread-fiber/pthread_fiber.c)
-  FFTOOLS_INC+=(-Isrc/pthread-fiber)
   # No SharedArrayBuffer on the st core, so fftools' real pthread_create/
   # mutex/cond calls are redirected to src/pthread-fiber's cooperative
   # scheduler built on Emscripten fibers.
@@ -134,7 +102,6 @@ fi
 
 CONF_FLAGS=(
   -I.
-  "${FFTOOLS_INC[@]}"
   -I$INSTALL_DIR/include
   -L$INSTALL_DIR/lib
   "${AVLIBS[@]}"
