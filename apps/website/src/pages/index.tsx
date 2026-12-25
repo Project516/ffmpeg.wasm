@@ -4,6 +4,7 @@ import Link from "@docusaurus/Link";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import CoreSizes from "@site/src/components/Home/CoreSizes";
+import Formats from "@site/src/components/Home/Formats";
 import RunModes from "@site/src/components/Home/RunModes";
 import SpeedRace from "@site/src/components/Home/SpeedRace";
 import TurnInto from "@site/src/components/Home/TurnInto";
@@ -40,6 +41,7 @@ export default function Home(): React.JSX.Element {
         <SpeedRace />
         <TurnInto />
         <RunModes />
+        <Formats />
         <CoreSizes />
         <section className={clsx(styles.section, styles.split)}>
           <div>
