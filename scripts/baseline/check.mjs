@@ -4,7 +4,7 @@
 // that passed in the baseline and now fails, a missing result file, or a
 // benchmark metric more than BENCH_FAIL above its baseline.
 //
-// Usage: node scripts/baseline/check.mjs --fate fate-results-st.json --fate fate-results-mt.json --bench bench-report.json
+// Usage: node scripts/baseline/check.mjs --fate fate-results-st.json --fate fate-results-mt.json --fate fate-results-jspi.json --bench bench-report.json
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
