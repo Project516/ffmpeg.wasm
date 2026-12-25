@@ -55,6 +55,7 @@ function main() {
       if (!fate || fate.tag !== tag) fate = { tag, cores: {} };
       for (const report of fateReports) {
         if (report.tag !== tag) throw new Error(`mixed FFmpeg tags: ${tag} and ${report.tag}`);
+        if (report.only) throw new Error(`${report.core} ${report.subset} results are from a FATE_ONLY run, not the whole subset`);
         (fate.cores[report.core] ??= {})[report.subset] = fateBaselineFrom(report);
         console.log(`fate ${report.core} ${report.subset}: ${report.summary.pass} pass, ${report.summary.fail} fail, ${report.summary.skip} skip`);
       }
