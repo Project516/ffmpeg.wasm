@@ -126,8 +126,8 @@ RUN bash -x /src/build.sh
 # ffmpegwasm mirror tag matches upstream madler/zlib byte-for-byte; build
 # from canonical upstream.
 FROM emsdk-base AS zlib-builder
-ENV ZLIB_BRANCH=v1.3.2
-ENV ZLIB_COMMIT=da607da739fa6047df13e66a2af6b8bec7c2a498
+ENV ZLIB_BRANCH=v1.4
+ENV ZLIB_COMMIT=99623ef7097352da7993ba614161fd6a311e046e
 ADD https://github.com/madler/zlib.git#$ZLIB_COMMIT /src
 COPY build/zlib.sh /src/build.sh
 RUN bash -x /src/build.sh
@@ -147,16 +147,16 @@ RUN bash -x /src/build.sh
 # ffmpegwasm mirror tag matches upstream freetype byte-for-byte; build from
 # canonical upstream (freetype moved its primary repo to gitlab.freedesktop.org).
 FROM emsdk-base AS freetype2-builder
-ENV FREETYPE2_BRANCH=VER-2-14-3
-ENV FREETYPE2_COMMIT=0a0221a1347e2f1e07c395263540026e9a0aa7c7
+ENV FREETYPE2_BRANCH=VER-2-15-0
+ENV FREETYPE2_COMMIT=37515cf56ba3349656049edbed89ffc6f6466f2d
 ADD https://gitlab.freedesktop.org/freetype/freetype.git#$FREETYPE2_COMMIT /src
 COPY build/freetype2.sh /src/build.sh
 RUN bash -x /src/build.sh
 
 # Build fribidi
 FROM emsdk-base AS fribidi-builder
-ENV FRIBIDI_BRANCH=v1.0.17
-ENV FRIBIDI_COMMIT=b93119f5fdc7ea47672cc304c1455ffa6dfe7536
+ENV FRIBIDI_BRANCH=v1.0.18
+ENV FRIBIDI_COMMIT=15393e4937aa95bcf865d92143735746aeb654fa
 ADD https://github.com/fribidi/fribidi.git#$FRIBIDI_COMMIT /src
 COPY build/fribidi.sh /src/build.sh
 RUN bash -x /src/build.sh
