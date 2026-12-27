@@ -254,7 +254,7 @@ EDGE_FN(v, 16)
 /* The same walk over the block edges as the C functions. */
 #define SB_FN(name, dir, uv, next, l_next, l_prev) \
 static void name(uint8_t *dst, const ptrdiff_t stride, \
-                 const uint32_t *const vmask, const uint8_t (*l)[4], \
+                 const uint32_t *const vmask, const uint8_t (*l)[2], \
                  const ptrdiff_t b4_stride, const Av1FilterLUT *const lut, \
                  const int unused) \
 { \

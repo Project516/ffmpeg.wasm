@@ -94,7 +94,7 @@ The cores are built with these tools and libraries.
             {name: "harfbuzz", version: "8.5.0", note: "Text shaping for complex scripts."},
             {name: "libass", version: "0.17.5", note: "Draws subtitles."},
             {name: "zimg", version: "release-3.0.6 (3.0.6)", note: "Scaling and color conversion."},
-            {name: "dav1d", version: "1.5.4", note: "AV1 video decoder."}
+            {name: "dav1d", version: "1.6.0", note: "AV1 video decoder."}
            ].map((row) => (
             <TableRow
               key={row.name}
