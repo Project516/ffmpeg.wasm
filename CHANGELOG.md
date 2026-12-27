@@ -3,6 +3,17 @@
 All notable changes to this project are documented in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.23.1
+
+### Changed
+
+- dav1d is 1.6.0 (was 1.5.4). It fixes rare cases where decoding AV1 could stall.
+- HarfBuzz is 15.2.0 (was 8.5.0). The cores are 160 to 190 KB larger, mostly because of it.
+
+### Fixed
+
+- Memory bugs in the bundled zlib, FreeType and FriBidi, which a crafted file could trigger. They are now 1.4 (was 1.3.2), 2.15.0 (was 2.14.3) and 1.0.18 (was 1.0.17).
+
 ## 0.23.0
 
 ### Added
