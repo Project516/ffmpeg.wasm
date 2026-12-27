@@ -8,7 +8,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - dav1d is 1.6.0 (was 1.5.4). It fixes rare cases where decoding AV1 could stall.
-- HarfBuzz is 15.2.0 (was 8.5.0). The cores are 160 to 190 KB larger, mostly because of it.
+- HarfBuzz is 15.2.0 (was 8.5.0). Every core except `core-audio` is 160 to 190 KB larger, mostly because of it.
 
 ### Fixed
 

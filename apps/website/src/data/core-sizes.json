@@ -1,19 +1,19 @@
 {
-  "version": "0.23.0",
+  "version": "0.23.1",
   "core": {
     "ffmpeg-core.js": 102626,
-    "ffmpeg-core.wasm": 41040397
+    "ffmpeg-core.wasm": 41227222
   },
   "core-mt": {
     "ffmpeg-core.js": 114987,
-    "ffmpeg-core.wasm": 34422102
+    "ffmpeg-core.wasm": 34588746
   },
   "core-jspi": {
     "ffmpeg-core.js": 109550,
-    "ffmpeg-core.wasm": 34075394
+    "ffmpeg-core.wasm": 34235232
   },
   "core-audio": {
     "ffmpeg-core.js": 86682,
-    "ffmpeg-core.wasm": 5556639
+    "ffmpeg-core.wasm": 5555980
   }
 }
