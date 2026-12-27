@@ -162,15 +162,13 @@ COPY build/fribidi.sh /src/build.sh
 RUN bash -x /src/build.sh
 
 # Build harfbuzz
-# Pinned to 8.5.0, the last release before harfbuzz dropped its autotools
-# build (9.0.0 is meson-only). Jumping further needs build/harfbuzz.sh
-# rewritten around meson + an emscripten cross file. FFmpeg's drawtext needs
-# its FreeType functions.
+# FFmpeg's drawtext needs its FreeType functions.
 FROM emsdk-base AS harfbuzz-builder
 COPY --from=freetype2-builder $INSTALL_DIR $INSTALL_DIR
-ENV HARFBUZZ_BRANCH=8.5.0
-ENV HARFBUZZ_COMMIT=30485ee8c3d43c553afb9d78b9924cb71c8d2f19
+ENV HARFBUZZ_BRANCH=15.2.0
+ENV HARFBUZZ_COMMIT=ed51d202cfd0c29372d3ee056eb0dc715688a410
 ADD https://github.com/harfbuzz/harfbuzz.git#$HARFBUZZ_COMMIT /src
+COPY build/meson-cross.ini /meson-cross.ini
 COPY build/harfbuzz.sh /src/build.sh
 RUN bash -x /src/build.sh
 

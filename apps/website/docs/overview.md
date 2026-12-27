@@ -91,7 +91,7 @@ The cores are built with these tools and libraries.
             {name: "libwebp", version: "v1.6.0", note: "WebP images."},
             {name: "freetype2", version: "VER-2-15-0 (2.15.0)", note: "Draws fonts."},
             {name: "fribidi", version: "v1.0.18", note: "Right-to-left text."},
-            {name: "harfbuzz", version: "8.5.0", note: "Text shaping for complex scripts."},
+            {name: "harfbuzz", version: "15.2.0", note: "Text shaping for complex scripts."},
             {name: "libass", version: "0.17.5", note: "Draws subtitles."},
             {name: "zimg", version: "release-3.0.6 (3.0.6)", note: "Scaling and color conversion."},
             {name: "dav1d", version: "1.5.4", note: "AV1 video decoder."}
