@@ -62,8 +62,8 @@
     "eslint": "^10.17.0",
     "rimraf": "^6.1.6",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.76.0",
-    "webpack": "^5.114.1",
+    "typescript-eslint": "^8.77.0",
+    "webpack": "^5.114.4",
     "webpack-cli": "^8.0.0"
   },
   "dependencies": {
